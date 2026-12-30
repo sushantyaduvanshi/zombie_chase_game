@@ -1,41 +1,51 @@
-import type { ComponentType } from 'react'
-import {
-  HeroRunning,
-  HeroStanding,
-  RunningZombie,
-  ZombieStanding,
-} from '../../assets/npcs'
+import { HeroAvatar } from '../../assets/npcs/HeroAvatar'
+import { ZombieAvatar } from '../../assets/npcs/ZombieAvatar'
 import { resolveAssetUrl } from '../../api/resolveAssetUrl'
 import type { NpcAppearanceDto } from '../../api/types'
-import type { HeroNpc } from '../../game/npcs/HeroNpc'
-import type { Npc } from '../../game/npcs/Npc'
+import { HeroNpc } from '../../game/npcs/HeroNpc'
+import type { HeroRenderState, ZombieRenderState } from '../../game/npcs/npcRenderState'
 import type { ZombieNpc } from '../../game/npcs/ZombieNpc'
 import styles from './GameMapView.module.css'
 
-type BuiltinVisualEntry = {
-  Idle: ComponentType<{ npc?: Npc }>
-  Run: ComponentType<{ npc?: Npc }>
-}
-
-const BUILTIN_VISUALS: Record<string, BuiltinVisualEntry> = {
-  hero_default: {
-    Idle: HeroStanding as ComponentType<{ npc?: Npc }>,
-    Run: HeroRunning as ComponentType<{ npc?: Npc }>,
-  },
-  zombie_default: {
-    Idle: ZombieStanding as ComponentType<{ npc?: Npc }>,
-    Run: RunningZombie as ComponentType<{ npc?: Npc }>,
-  },
-}
-
 export type NpcMapRendererProps = {
   appearance: NpcAppearanceDto
-  isMoving: boolean
+  state: HeroRenderState | ZombieRenderState
   npc: HeroNpc | ZombieNpc
+  lookTiltDeg?: number
+  zombieChaseTint?: boolean
 }
 
-export function NpcMapRenderer({ appearance, isMoving, npc }: NpcMapRendererProps) {
-  const url = isMoving ? appearance.run_url : appearance.idle_url
+function urlForState(
+  appearance: NpcAppearanceDto,
+  state: HeroRenderState | ZombieRenderState,
+): string | null | undefined {
+  if (state === 'dead' && appearance.dead_url) return appearance.dead_url
+  if (
+    (state === 'walking' || state === 'shuffling' || state === 'attacking') &&
+    appearance.run_url
+  ) {
+    return appearance.run_url
+  }
+  if (
+    (state === 'idle' ||
+      state === 'hurt' ||
+      state === 'stunned' ||
+      state === 'disintegrating') &&
+    appearance.idle_url
+  ) {
+    return appearance.idle_url
+  }
+  return null
+}
+
+export function NpcMapRenderer({
+  appearance,
+  state,
+  npc,
+  lookTiltDeg,
+  zombieChaseTint,
+}: NpcMapRendererProps) {
+  const url = urlForState(appearance, state)
   if (url) {
     return (
       <img
@@ -47,11 +57,27 @@ export function NpcMapRenderer({ appearance, isMoving, npc }: NpcMapRendererProp
     )
   }
 
-  const builtin = BUILTIN_VISUALS[appearance.visual_id]
-  if (!builtin) {
-    return null
+  if (npc instanceof HeroNpc) {
+    return (
+      <HeroAvatar
+        state={state as HeroRenderState}
+        npc={npc}
+        lookTiltDeg={lookTiltDeg}
+      />
+    )
   }
 
-  const Visual = isMoving ? builtin.Run : builtin.Idle
-  return <Visual npc={npc} />
+  return (
+    <ZombieAvatar
+      state={state as ZombieRenderState}
+      npc={npc}
+      chaseTint={zombieChaseTint}
+    />
+  )
+}
+
+/** @deprecated use explicit render state */
+export function npcStateFromMoving(isMoving: boolean, kind: 'hero' | 'zombie'): HeroRenderState | ZombieRenderState {
+  if (kind === 'hero') return isMoving ? 'walking' : 'idle'
+  return isMoving ? 'shuffling' : 'idle'
 }

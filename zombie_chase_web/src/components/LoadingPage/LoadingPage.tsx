@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { HeroRunning, RunningZombie } from '../../assets/npcs'
+import { HeroAvatar, ZombieAvatar } from '../../assets/npcs'
 import { loadingHero, loadingZombie, npcDashScrollStyle } from '../../game/npcs'
 import { buildChaseTrackAnimation } from './chaseTrackAnimation'
 import styles from './LoadingPage.module.css'
@@ -32,7 +32,7 @@ export function LoadingPage({ message = 'Loading...' }: LoadingPageProps) {
           style={chase.zombieRunnerStyle}
         >
           <div className={styles.chaser}>
-            <RunningZombie npc={loadingZombie} />
+            <ZombieAvatar state="shuffling" npc={loadingZombie} chaseTint preview />
           </div>
         </div>
         <div
@@ -40,7 +40,7 @@ export function LoadingPage({ message = 'Loading...' }: LoadingPageProps) {
           style={chase.heroRunnerStyle}
         >
           <div className={styles.leader}>
-            <HeroRunning npc={loadingHero} />
+            <HeroAvatar state="walking" npc={loadingHero} preview />
           </div>
         </div>
       </div>

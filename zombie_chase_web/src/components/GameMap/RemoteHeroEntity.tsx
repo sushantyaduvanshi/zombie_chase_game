@@ -7,6 +7,7 @@ import { normalizeNpcAppearance } from '../../game/map/npcAppearanceDefaults'
 import { DEATH_FADE_MS, REMOTE_OUTCOME_FADE_MS } from '../../game/heroLifeTiming'
 import type { MapCellMetrics } from '../../hooks/useMapCellMetrics'
 import type { RemoteHeroPhase } from '../../hooks/useRemoteHeroes'
+import { resolveRemoteHeroRenderState } from '../../game/npcs/npcRenderState'
 import { useSmoothedGridPosition } from '../../hooks/useSmoothedGridPosition'
 import { HeroCorpseOverlay } from './HeroCorpseOverlay'
 import { NpcMapRenderer } from './NpcMapRenderer'
@@ -81,6 +82,7 @@ export function RemoteHeroEntity({
         mapHeight={map.height}
         appearance={appearance}
         spriteStyle={spriteStyle}
+        heroNpc={npc}
       />
     )
   }
@@ -95,6 +97,10 @@ export function RemoteHeroEntity({
     .join(' ')
 
   const outcomeFadeMs = REMOTE_OUTCOME_FADE_MS
+  const renderState = resolveRemoteHeroRenderState({
+    phase,
+    isMoving: isPlaying && isMoving,
+  })
 
   return (
     <div
@@ -116,7 +122,7 @@ export function RemoteHeroEntity({
       title={heroId}
     >
       <div className={styles.entitySprite} style={spriteStyle}>
-        <NpcMapRenderer appearance={appearance} isMoving={isPlaying && isMoving} npc={npc} />
+        <NpcMapRenderer appearance={appearance} state={renderState} npc={npc} />
       </div>
       {phase === 'won' ? (
         <span className={styles.remoteHeroWinnerBadge}>Winner</span>

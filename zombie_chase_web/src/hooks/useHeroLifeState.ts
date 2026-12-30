@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GridPosition } from '../api/types'
 import { DEATH_FADE_MS } from '../game/heroLifeTiming'
+import type { HeroLifePhase } from '../game/npcs/npcRenderState'
+import { playNpcSfx } from '../game/audio/npcSfx'
 
-export type HeroLifePhase = 'playing' | 'dying' | 'game_over'
+export type { HeroLifePhase } from '../game/npcs/npcRenderState'
+
+const HURT_FLASH_MS = 200
 const RESPAWN_INVULN_MS = 1000
 
 export type UseHeroLifeStateOptions = {
@@ -32,6 +36,8 @@ export function useHeroLifeState({
   const [phase, setPhase] = useState<HeroLifePhase>('playing')
   const [deathPosition, setDeathPosition] = useState<GridPosition | null>(null)
   const [invulnerableUntil, setInvulnerableUntil] = useState(0)
+  const [hurtUntil, setHurtUntil] = useState(0)
+  const [dyingQueued, setDyingQueued] = useState(false)
 
   const onRespawnRef = useRef(onRespawn)
   const onRespawnSyncedRef = useRef(onRespawnSynced)
@@ -46,23 +52,35 @@ export function useHeroLifeState({
     setLives(initialLives)
     setPhase('playing')
     setDeathPosition(null)
+    setHurtUntil(0)
+    setDyingQueued(false)
     setInvulnerableUntil(Date.now() + RESPAWN_INVULN_MS)
     onRespawn(spawnPosition)
   }, [initialLives, onRespawn, spawnPosition])
 
+  const beginDying = useCallback((at: GridPosition) => {
+    setDeathPosition({ row: at.row, col: at.col })
+    setLives((prev) => {
+      const nextLives = Math.max(0, prev - 1)
+      onDeathRef.current?.(at, nextLives)
+      return nextLives
+    })
+    setPhase('dying')
+    setDyingQueued(false)
+  }, [])
+
   const handleCaught = useCallback(
     (at: GridPosition) => {
-      // TODO(backend): POST death to server webhook when WS/API exists.
-      // Payload: { hero_id, map_id, death_cell: at, lives_remaining, event: 'hero_caught' }
-      setDeathPosition({ row: at.row, col: at.col })
-      setLives((prev) => {
-        const nextLives = Math.max(0, prev - 1)
-        onDeathRef.current?.(at, nextLives)
-        return nextLives
-      })
-      setPhase('dying')
+      if (dyingQueued) return
+      setDyingQueued(true)
+      playNpcSfx('heroHurt')
+      setHurtUntil(Date.now() + HURT_FLASH_MS)
+      window.setTimeout(() => {
+        beginDying(at)
+        setHurtUntil(0)
+      }, HURT_FLASH_MS)
     },
-    [],
+    [beginDying, dyingQueued],
   )
 
   useEffect(() => {
@@ -108,21 +126,21 @@ export function useHeroLifeState({
     return () => window.clearTimeout(timer)
   }, [phase])
 
-  const movementEnabled = playable && phase === 'playing'
+  const movementEnabled = playable && phase === 'playing' && !dyingQueued && hurtUntil <= Date.now()
   /** World keeps moving while the local hero is dying or game over; only the hero is locked out. */
   const zombiesEnabled = playable
   const showCorpse = phase === 'dying' && deathPosition !== null
-  const showHeroSprite = phase === 'playing'
 
   return {
     lives,
     maxLives,
     phase,
     deathPosition,
+    hurtUntil,
     movementEnabled,
     zombiesEnabled,
     showCorpse,
-    showHeroSprite,
+    showHeroSprite: phase === 'playing',
     resetToBootstrap,
   }
 }

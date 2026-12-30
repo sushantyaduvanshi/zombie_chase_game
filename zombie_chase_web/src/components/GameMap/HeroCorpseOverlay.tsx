@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react'
-import { HeroDead } from '../../assets/npcs/HeroDead'
 import { resolveAssetUrl } from '../../api/resolveAssetUrl'
 import type { GridPosition, NpcAppearanceDto } from '../../api/types'
+import type { HeroNpc } from '../../game/npcs/HeroNpc'
 import { gridToAnchorStyle } from '../../game/map/mapGridLayout'
+import { NpcMapRenderer } from './NpcMapRenderer'
 import styles from './GameMapView.module.css'
 
 export type HeroCorpseOverlayProps = {
@@ -11,6 +12,7 @@ export type HeroCorpseOverlayProps = {
   mapHeight: number
   appearance: NpcAppearanceDto
   spriteStyle: CSSProperties
+  heroNpc: HeroNpc
 }
 
 export function HeroCorpseOverlay({
@@ -19,22 +21,25 @@ export function HeroCorpseOverlay({
   mapHeight,
   appearance,
   spriteStyle,
+  heroNpc,
 }: HeroCorpseOverlayProps) {
+  const useDeadUrl = Boolean(appearance.dead_url)
+
   return (
     <div
       className={styles.heroCorpse}
       style={gridToAnchorStyle(position, mapWidth, mapHeight)}
     >
       <div className={`${styles.entitySprite} ${styles.heroCorpseFade}`} style={spriteStyle}>
-        {appearance.dead_url ? (
+        {useDeadUrl ? (
           <img
             className={styles.entitySpriteImage}
-            src={resolveAssetUrl(appearance.dead_url)}
+            src={resolveAssetUrl(appearance.dead_url!)}
             alt=""
             draggable={false}
           />
         ) : (
-          <HeroDead />
+          <NpcMapRenderer appearance={appearance} state="dead" npc={heroNpc} />
         )}
       </div>
     </div>

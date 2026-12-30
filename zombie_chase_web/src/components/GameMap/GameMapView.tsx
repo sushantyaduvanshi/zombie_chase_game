@@ -24,6 +24,8 @@ import {
 } from '../../game/map/resolveNpcScale'
 import { normalizeNpcAppearance } from '../../game/map/npcAppearanceDefaults'
 import { useGridDebugMode } from '../../hooks/useGridDebugMode'
+import { resolveHeroRenderState } from '../../game/npcs/npcRenderState'
+import { useHeroAttackCosmetic } from '../../hooks/useHeroAttackCosmetic'
 import { useHeroGridMovement } from '../../hooks/useHeroGridMovement'
 import { useHeroLifeState } from '../../hooks/useHeroLifeState'
 import { useMapCellMetrics } from '../../hooks/useMapCellMetrics'
@@ -246,6 +248,23 @@ export function GameMapView({
     stepIntervalMs: heroStepIntervalMs,
   })
 
+  const heroLookTiltDeg = useMemo(() => {
+    const zombies = Object.values(zombiePositions)
+    if (zombies.length === 0) return 0
+    let nearest = zombies[0]
+    let best = Math.abs(nearest.col - heroPosition.col) + Math.abs(nearest.row - heroPosition.row)
+    for (const z of zombies) {
+      const d = Math.abs(z.col - heroPosition.col) + Math.abs(z.row - heroPosition.row)
+      if (d < best) {
+        best = d
+        nearest = z
+      }
+    }
+    const delta = nearest.col - heroPosition.col
+    if (delta === 0) return 0
+    return Math.sign(delta) * 4
+  }, [heroPosition.col, heroPosition.row, zombiePositions])
+
   const mapNpcInstances = useMemo(() => npcs.npcs, [npcs.npcs])
 
   const gridTemplate = mapGridTemplateStyle(map.width, map.height)
@@ -259,6 +278,20 @@ export function GameMapView({
   }
 
   const showHeroSprite = playable && life.showHeroSprite
+  const heroAttackUntil = useHeroAttackCosmetic(
+    showHeroSprite && life.phase === 'playing' && movementActive,
+  )
+
+  const heroRenderStateLive = useMemo(
+    () =>
+      resolveHeroRenderState({
+        phase: life.phase,
+        isMoving: heroMoving,
+        hurtUntil: life.hurtUntil,
+        attackUntil: heroAttackUntil,
+      }),
+    [life.phase, life.hurtUntil, heroMoving, heroAttackUntil],
+  )
 
   return (
     <div
@@ -340,6 +373,7 @@ export function GameMapView({
               mapHeight={map.height}
               appearance={heroAppearance}
               spriteStyle={heroSpriteStyle}
+              heroNpc={heroNpc}
             />
           )}
           {showHeroSprite && (
@@ -355,8 +389,9 @@ export function GameMapView({
               <div className={styles.entitySprite} style={heroSpriteStyle}>
                 <NpcMapRenderer
                   appearance={heroAppearance}
-                  isMoving={heroMoving}
+                  state={heroRenderStateLive}
                   npc={heroNpc}
+                  lookTiltDeg={heroLookTiltDeg}
                 />
               </div>
             </div>

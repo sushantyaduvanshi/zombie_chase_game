@@ -54,3 +54,11 @@ Set `VITE_DEBUG_GRID=true` or press **\`** on the playable map to toggle walkabi
 - `src/gameplay/` — factory + strategies (`solo` vs `multiplayer`)
 - `src/api/` — bootstrap, hero session, WebSocket helpers
 - `src/hooks/useServerBootstrap.ts` — `loading` → `modeSelect` → `transition` → (`join` | `ready`)
+- `src/assets/npcs/HeroAvatar.tsx`, `ZombieAvatar.tsx` — multi-state SVG + CSS (`gameChar.module.css`)
+- `src/game/npcs/npcRenderState.ts` — maps gameplay signals to render states (idle, walking, hurt, dead, zombie shuffling/attack overlays)
+
+### NPC visuals
+
+Built-in `hero_default` / `zombie_default` use layered SVG groups toggled by render state (`NpcMapRenderer` `state` prop). Step animation duration follows each NPC’s `walk_speed` via `--npc-step-duration`. Optional `idle_url` / `run_url` / `dead_url` on `appearance` still override static images for basic states.
+
+Optional SFX: set `VITE_NPC_SFX=1` in `.env` when sound assets are wired in `src/game/audio/npcSfx.ts`.

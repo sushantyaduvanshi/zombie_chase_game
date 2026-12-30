@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react'
 import type { GridPosition } from '../api/types'
 
-export type RemoteHeroPhase = 'playing' | 'downed' | 'awaitingRespawn' | 'won' | 'lost'
+import type { RemoteHeroPhase } from '../game/npcs/npcRenderState'
+
+export type { RemoteHeroPhase } from '../game/npcs/npcRenderState'
 
 export type RemoteHeroState = {
   position: GridPosition

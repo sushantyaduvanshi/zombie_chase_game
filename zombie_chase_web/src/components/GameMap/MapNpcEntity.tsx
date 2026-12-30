@@ -1,4 +1,4 @@
-import { useCallback, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { MapDto, NpcInstanceDto, GridPosition, ZombieNpcDto } from '../../api/types'
 import { heroNpcFromDto, zombieNpcFromDto } from '../../game/map/bootstrapToNpc'
 import { gridToAnchorStyle } from '../../game/map/mapGridLayout'
@@ -10,7 +10,11 @@ import { normalizeNpcAppearance } from '../../game/map/npcAppearanceDefaults'
 import type { MapCellMetrics } from '../../hooks/useMapCellMetrics'
 import { AUTHORITATIVE_ZOMBIE_CATCH_UP_QUEUE } from '../../hooks/authoritativeZombieReducer'
 import { useSmoothedGridPosition } from '../../hooks/useSmoothedGridPosition'
+import { useZombieCosmeticState } from '../../hooks/useZombieCosmeticState'
 import { useZombieGridMovement } from '../../hooks/useZombieGridMovement'
+import { CHASE_ACTIVATION_STEPS } from '../../game/ai/zombieMovementStrategies'
+import { resolveZombieRenderState } from '../../game/npcs/npcRenderState'
+import { playNpcSfx } from '../../game/audio/npcSfx'
 import { NpcMapRenderer } from './NpcMapRenderer'
 import styles from './GameMapView.module.css'
 
@@ -79,10 +83,12 @@ function LocalZombieNpc({
       map={map}
       appearance={appearance}
       zombieNpc={zombieNpc}
+      heroPosition={heroPosition}
       isMoving={isMoving}
       facing={facing}
       stepIntervalMs={zombieStepIntervalMs}
       spriteStyle={zombieSpriteStyle}
+      cosmeticEnabled={playable && zombiesEnabled}
     />
   )
 }
@@ -93,9 +99,10 @@ function AuthoritativeZombieNpc({
   cellMetrics,
   authoritative,
   zombiesEnabled,
+  heroPosition,
 }: Pick<
   ZombieNpcEntityProps,
-  'instance' | 'map' | 'cellMetrics' | 'zombiesEnabled'
+  'instance' | 'map' | 'cellMetrics' | 'zombiesEnabled' | 'heroPosition'
 > & { authoritative: AuthoritativeZombieView }) {
   const zombieNpc = zombieNpcFromDto(instance)
   const zombieScaleRatio = resolveNpcScaleRatio(map, zombieNpc.appearance)
@@ -120,10 +127,12 @@ function AuthoritativeZombieNpc({
       map={map}
       appearance={appearance}
       zombieNpc={zombieNpc}
+      heroPosition={heroPosition}
       isMoving={zombiesEnabled && isMoving}
       facing={facing}
       stepIntervalMs={authoritative.stepDurationMs}
       spriteStyle={zombieSpriteStyle}
+      cosmeticEnabled={zombiesEnabled}
     />
   )
 }
@@ -133,20 +142,43 @@ function ZombieNpcSprite({
   map,
   appearance,
   zombieNpc,
+  heroPosition,
   isMoving,
   facing,
   stepIntervalMs,
   spriteStyle,
+  cosmeticEnabled,
 }: {
   position: GridPosition
   map: MapDto
   appearance: ReturnType<typeof normalizeNpcAppearance>
   zombieNpc: ReturnType<typeof zombieNpcFromDto>
+  heroPosition: GridPosition
   isMoving: boolean
   facing: 'left' | 'right'
   stepIntervalMs: number
   spriteStyle: CSSProperties
+  cosmeticEnabled: boolean
 }) {
+  const cosmeticOverlay = useZombieCosmeticState({
+    enabled: cosmeticEnabled,
+    displayPosition: position,
+    heroPosition,
+    facing,
+    stepIntervalMs,
+  })
+  const renderState = resolveZombieRenderState({ isMoving, cosmeticOverlay })
+  const isShuffleStep = isMoving && cosmeticOverlay !== 'attacking'
+  const manhattanToHero =
+    Math.abs(position.row - heroPosition.row) + Math.abs(position.col - heroPosition.col)
+  const zombieChaseTint =
+    zombieNpc.movementMode === 'chase_hero' && manhattanToHero <= CHASE_ACTIVATION_STEPS
+  const wasMovingRef = useRef(false)
+  useEffect(() => {
+    const rising = isMoving && !wasMovingRef.current
+    wasMovingRef.current = isMoving
+    if (rising && cosmeticEnabled && isShuffleStep) playNpcSfx('zombieShuffle')
+  }, [isMoving, cosmeticEnabled, isShuffleStep])
   const zombieEntityClass = [styles.zombieEntity, styles.zombieStepTransition]
     .filter(Boolean)
     .join(' ')
@@ -164,8 +196,9 @@ function ZombieNpcSprite({
       <div className={styles.entitySprite} style={spriteStyle}>
         <NpcMapRenderer
           appearance={appearance}
-          isMoving={isMoving}
+          state={renderState}
           npc={zombieNpc}
+          zombieChaseTint={zombieChaseTint}
         />
       </div>
     </div>
@@ -191,7 +224,7 @@ export function MapNpcEntity(props: MapNpcEntityProps) {
         style={gridToAnchorStyle(position, map.width, map.height)}
       >
         <div className={styles.entitySprite} style={spriteStyle}>
-          <NpcMapRenderer appearance={appearance} isMoving={false} npc={npc} />
+          <NpcMapRenderer appearance={appearance} state="idle" npc={npc} />
         </div>
       </div>
     )
@@ -211,6 +244,7 @@ export function MapNpcEntity(props: MapNpcEntityProps) {
         cellMetrics={cellMetrics}
         authoritative={props.authoritative}
         zombiesEnabled={props.zombiesEnabled}
+        heroPosition={props.heroPosition}
       />
     )
   }
