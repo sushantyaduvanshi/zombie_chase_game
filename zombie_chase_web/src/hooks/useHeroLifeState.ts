@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GridPosition } from '../api/types'
+import { DEATH_FADE_MS } from '../game/heroLifeTiming'
 
 export type HeroLifePhase = 'playing' | 'dying' | 'game_over'
-
-const DEATH_FADE_MS = 3000
 const RESPAWN_INVULN_MS = 1000
 
 export type UseHeroLifeStateOptions = {

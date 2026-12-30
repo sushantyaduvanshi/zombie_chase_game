@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { GridPosition } from '../api/types'
 
-export type RemoteHeroPhase = 'playing' | 'won'
+export type RemoteHeroPhase = 'playing' | 'downed' | 'awaitingRespawn' | 'won' | 'lost'
 
 export type RemoteHeroState = {
   position: GridPosition
@@ -24,6 +24,17 @@ export function useRemoteHeroes(selfHeroId: string | undefined) {
     })
   }, [])
 
+  const markRemoteAwaitingRespawn = useCallback((heroId: string) => {
+    setRemoteHeroes((prev) => {
+      const existing = prev[heroId]
+      if (existing?.phase !== 'downed') return prev
+      return {
+        ...prev,
+        [heroId]: { ...existing, phase: 'awaitingRespawn' },
+      }
+    })
+  }, [])
+
   const onMapJoined = useCallback(
     (heroes: { hero_id: string; position: GridPosition }[]) => {
       const next: Record<string, RemoteHeroState> = {}
@@ -39,13 +50,15 @@ export function useRemoteHeroes(selfHeroId: string | undefined) {
   const onHeroMove = useCallback(
     (heroId: string, position: GridPosition) => {
       if (selfHeroId && heroId === selfHeroId) return
-      setRemoteHeroes((prev) => ({
-        ...prev,
-        [heroId]: {
-          position,
-          phase: prev[heroId]?.phase ?? 'playing',
-        },
-      }))
+      setRemoteHeroes((prev) => {
+        const previous = prev[heroId]?.phase ?? 'playing'
+        const phase =
+          previous === 'downed' || previous === 'awaitingRespawn' ? 'playing' : previous
+        return {
+          ...prev,
+          [heroId]: { position, phase },
+        }
+      })
     },
     [selfHeroId],
   )
@@ -53,7 +66,7 @@ export function useRemoteHeroes(selfHeroId: string | undefined) {
   const onHeroLeft = useCallback((heroId: string) => {
     setRemoteHeroes((prev) => {
       const existing = prev[heroId]
-      if (existing?.phase === 'won') return prev
+      if (existing?.phase === 'won' || existing?.phase === 'lost') return prev
       if (!(heroId in prev)) return prev
       const next = { ...prev }
       delete next[heroId]
@@ -72,10 +85,40 @@ export function useRemoteHeroes(selfHeroId: string | undefined) {
     [selfHeroId],
   )
 
+  const onHeroDowned = useCallback(
+    (heroId: string, _lives: number, position: GridPosition) => {
+      if (selfHeroId && heroId === selfHeroId) return
+      setRemoteHeroes((prev) => ({
+        ...prev,
+        [heroId]: { position, phase: 'downed' },
+      }))
+    },
+    [selfHeroId],
+  )
+
+  const onHeroDefeat = useCallback(
+    (heroId: string, position: GridPosition) => {
+      if (selfHeroId && heroId === selfHeroId) return
+      setRemoteHeroes((prev) => ({
+        ...prev,
+        [heroId]: { position, phase: 'lost' },
+      }))
+    },
+    [selfHeroId],
+  )
+
   return {
     remoteHeroes,
     clearRemotes,
     removeRemoteHero,
-    handlers: { onMapJoined, onHeroMove, onHeroLeft, onHeroVictory },
+    markRemoteAwaitingRespawn,
+    handlers: {
+      onMapJoined,
+      onHeroMove,
+      onHeroLeft,
+      onHeroVictory,
+      onHeroDowned,
+      onHeroDefeat,
+    },
   }
 }

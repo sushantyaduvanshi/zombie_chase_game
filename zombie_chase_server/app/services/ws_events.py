@@ -258,6 +258,17 @@ async def handle_ws_message(websocket: WebSocket, message: dict[str, Any]) -> bo
             )
             return True
         pos = {"row": updated.position.row, "col": updated.position.col}
+        await map_channel_hub.broadcast(
+            peer.map_id,
+            {
+                "event": "hero_downed",
+                "map_id": peer.map_id,
+                "hero_id": updated.hero_id,
+                "lives": updated.lives,
+                "position": pos,
+            },
+            exclude=websocket,
+        )
         await websocket.send_json(
             {
                 "event": "hero_downed_ack",

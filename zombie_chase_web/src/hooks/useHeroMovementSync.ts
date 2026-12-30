@@ -64,6 +64,9 @@ export function useHeroMovementSync({
       onHeroLeft: (id) => handlersRef.current.onHeroLeft?.(id),
       onHeroVictory: (id, pos) => handlersRef.current.onHeroVictory?.(id, pos),
       onHeroVictoryAck: (id, pos) => handlersRef.current.onHeroVictoryAck?.(id, pos),
+      onHeroDowned: (id, lives, pos) =>
+        handlersRef.current.onHeroDowned?.(id, lives, pos),
+      onHeroDefeat: (id, pos) => handlersRef.current.onHeroDefeat?.(id, pos),
       onZombieMove: (payload) => handlersRef.current.onZombieMove?.(payload),
     })
       .then((socket) => {

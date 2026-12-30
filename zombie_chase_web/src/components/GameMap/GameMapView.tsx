@@ -184,6 +184,7 @@ export function GameMapView({
     sendHeroRespawn,
     sendHeroDefeat,
     removeRemoteHero,
+    markRemoteAwaitingRespawn,
   } = useMultiplayerPresence({
     enabled: multiplayerEnabled && playable,
     authoritativeZombies: zombiesActive,
@@ -297,6 +298,7 @@ export function GameMapView({
                 cellMetrics={cellMetrics}
                 stepIntervalMs={heroStepIntervalMs}
                 onFadeComplete={removeRemoteHero}
+                onDownedFadeComplete={markRemoteAwaitingRespawn}
               />
             ))}
           {mapNpcInstances.map((instance) => (

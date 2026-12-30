@@ -14,6 +14,50 @@ def recv_until(ws, event: str, *, max_messages: int = 50) -> dict:
     raise AssertionError(f"did not receive {event!r} within {max_messages} messages")
 
 
+def test_hero_downed_broadcast_to_observer() -> None:
+    with TestClient(app) as client:
+        victim_session = client.post(
+            "/api/heroes/session",
+            json={"heroName": "Victim", "mapId": MAP_ID},
+        )
+        assert victim_session.status_code == 201
+        spawn = victim_session.json()["position"]
+        assert (
+            client.post(
+                "/api/heroes/session",
+                json={"heroName": "Watcher", "mapId": MAP_ID},
+            ).status_code
+            == 201
+        )
+
+        with client.websocket_connect("/ws") as ws_victim, client.websocket_connect(
+            "/ws"
+        ) as ws_observer:
+            ws_victim.send_json(
+                {"event": "join_map", "map_id": MAP_ID, "hero_id": "Victim"}
+            )
+            assert ws_victim.receive_json()["event"] == "map_joined"
+            ws_observer.send_json(
+                {"event": "join_map", "map_id": MAP_ID, "hero_id": "Watcher"}
+            )
+            assert ws_observer.receive_json()["event"] == "map_joined"
+            death = {"row": spawn["row"] + 1, "col": spawn["col"]}
+            ws_victim.send_json(
+                {
+                    "event": "hero_downed",
+                    "hero_id": "Victim",
+                    "lives": 1,
+                    "position": death,
+                }
+            )
+            ack = recv_until(ws_victim, "hero_downed_ack")
+            assert ack["hero_id"] == "Victim"
+            broadcast = recv_until(ws_observer, "hero_downed")
+            assert broadcast["hero_id"] == "Victim"
+            assert broadcast["lives"] == 1
+            assert broadcast["position"] == death
+
+
 def test_hero_downed_excludes_from_chase_targets() -> None:
     with TestClient(app) as client:
         created = client.post(

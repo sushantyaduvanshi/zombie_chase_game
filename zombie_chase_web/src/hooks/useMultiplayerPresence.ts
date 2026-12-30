@@ -26,6 +26,7 @@ export function useMultiplayerPresence({
     remoteHeroes,
     clearRemotes,
     removeRemoteHero,
+    markRemoteAwaitingRespawn,
     handlers: remoteHandlers,
   } = useRemoteHeroes(heroId)
   const {
@@ -43,8 +44,14 @@ export function useMultiplayerPresence({
   }, [enabled, heroId, clearRemotes, clearAuthoritativeZombies])
 
   const wsHandlers = useMemo((): MapWebSocketHandlers => {
-    const { onMapJoined: onHeroesJoined, onHeroMove, onHeroLeft, onHeroVictory } =
-      remoteHandlers
+    const {
+      onMapJoined: onHeroesJoined,
+      onHeroMove,
+      onHeroLeft,
+      onHeroVictory,
+      onHeroDowned,
+      onHeroDefeat,
+    } = remoteHandlers
     const { onMapJoined: onZombiesJoined, onZombieMove } = zombieHandlers
     return {
       onMapJoined: (heroes, zombies) => {
@@ -54,6 +61,8 @@ export function useMultiplayerPresence({
       onHeroMove,
       onHeroLeft,
       onHeroVictory,
+      onHeroDowned,
+      onHeroDefeat,
       onZombieMove,
     }
   }, [remoteHandlers, zombieHandlers])
@@ -82,5 +91,6 @@ export function useMultiplayerPresence({
     sendHeroRespawn,
     sendHeroDefeat,
     removeRemoteHero,
+    markRemoteAwaitingRespawn,
   }
 }

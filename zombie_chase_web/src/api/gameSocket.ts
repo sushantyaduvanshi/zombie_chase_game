@@ -83,6 +83,8 @@ export type MapWebSocketHandlers = {
   onHeroLeft?: (heroId: string) => void
   onHeroVictory?: (heroId: string, position: GridPosition) => void
   onHeroVictoryAck?: (heroId: string, position: GridPosition) => void
+  onHeroDowned?: (heroId: string, lives: number, position: GridPosition) => void
+  onHeroDefeat?: (heroId: string, position: GridPosition) => void
   onZombieMove?: (payload: {
     zombie_id: string
     to: GridPosition
@@ -136,6 +138,7 @@ export function openMapWebSocket(
           zombies?: MapJoinedZombieSnapshot[]
           hero_id?: string
           position?: GridPosition
+          lives?: number
           zombie_id?: string
           to?: GridPosition
           facing?: 'left' | 'right' | null
@@ -246,6 +249,27 @@ export function openMapWebSocket(
           typeof payload.position.col === 'number'
         ) {
           handlers.onHeroVictoryAck?.(payload.hero_id, payload.position)
+          return
+        }
+        if (
+          payload.event === 'hero_downed' &&
+          typeof payload.hero_id === 'string' &&
+          typeof payload.lives === 'number' &&
+          payload.position &&
+          typeof payload.position.row === 'number' &&
+          typeof payload.position.col === 'number'
+        ) {
+          handlers.onHeroDowned?.(payload.hero_id, payload.lives, payload.position)
+          return
+        }
+        if (
+          payload.event === 'hero_defeat' &&
+          typeof payload.hero_id === 'string' &&
+          payload.position &&
+          typeof payload.position.row === 'number' &&
+          typeof payload.position.col === 'number'
+        ) {
+          handlers.onHeroDefeat?.(payload.hero_id, payload.position)
         }
       } catch {
         /* ignore malformed */

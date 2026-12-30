@@ -66,13 +66,14 @@ Room state and hero lives are stored **in memory** (process-local, thread-safe).
 | `hero_victory` | S→C | Broadcast to other players on the map (not `hero_left`) |
 | `hero_downed` | C→S | Caught: `lives`, `position` (death cell); marks hero not chaseable |
 | `hero_downed_ack` | S→C | Ack to downed player |
+| `hero_downed` | S→C | Broadcast to other players on the map (death cell + lives left) |
 | `hero_respawn` | C→S | After death fade: `lives`, `position` (spawn); restores chase eligibility |
 | `hero_respawn_ack` | S→C | Ack; broadcasts `hero_move` to peers |
 | `hero_defeat` | C→S | Game over (`lives` 0); marks session `abandoned`, leaves map room |
 | `hero_defeat_ack` | S→C | Ack to defeated player |
 | `hero_defeat` | S→C | Broadcast to other players on the map |
 
-Intentional wins use **`hero_victory`**; the winner is unsubscribed from the map channel without a **`hero_left`** event. Downed heroes are omitted from zombie chase targets until **`hero_respawn`**.
+Intentional wins use **`hero_victory`**; the winner is unsubscribed from the map channel without a **`hero_left`** event. Downed heroes are omitted from zombie chase targets until **`hero_respawn`**. Multiplayer clients should listen for observer **`hero_downed`** / **`hero_defeat`** to animate remote corpses and outcome fades.
 
 Disconnecting the gameplay WebSocket stops map-channel subscription and the zombie room loop when no subscribers remain; hero session status is unchanged (reuse requires `PATCH` finish/abandon flows or **`hero_victory`**).
 

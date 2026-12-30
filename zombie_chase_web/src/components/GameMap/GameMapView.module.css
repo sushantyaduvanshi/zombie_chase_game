@@ -35,8 +35,44 @@
   z-index: 2;
 }
 
+.remoteHeroLostBadge {
+  position: absolute;
+  left: 50%;
+  bottom: -0.35rem;
+  transform: translateX(-50%);
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.25rem;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f5e8e8;
+  background: linear-gradient(180deg, #8b3a3a, #5c1a1a);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .remoteHeroWonFade {
-  animation: remoteHeroWonFade 2.5s ease-out forwards;
+  animation: remoteHeroWonFade var(--remote-outcome-fade-ms, 2.5s) ease-out forwards;
+}
+
+.remoteHeroLostFade {
+  animation: remoteHeroLostFade var(--remote-outcome-fade-ms, 2.5s) ease-out forwards;
+}
+
+@keyframes remoteHeroLostFade {
+  0% {
+    opacity: 1;
+    filter: none;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(2px);
+  }
 }
 
 @keyframes remoteHeroWonFade {
