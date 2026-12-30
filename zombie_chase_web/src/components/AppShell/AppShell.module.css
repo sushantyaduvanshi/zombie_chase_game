@@ -1,0 +1,82 @@
+.shell {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  background: #0d0d0f;
+}
+
+.viewport {
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  transition: transform 0.65s ease-in-out;
+}
+
+.loadingLayer {
+  z-index: 2;
+}
+
+.mapLayer {
+  z-index: 1;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+
+.loadingEnter {
+  transform: translateX(0);
+}
+
+.loadingExit {
+  transform: translateX(-100%);
+}
+
+.mapEnterStart {
+  transform: translateX(100%);
+}
+
+.mapEnterEnd {
+  transform: translateX(0);
+}
+
+.errorBanner {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: min(90%, 24rem);
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: rgba(20, 12, 12, 0.92);
+  border: 1px solid rgba(200, 80, 80, 0.45);
+  color: #f0c0c0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.retryButton {
+  font: inherit;
+  cursor: pointer;
+  padding: 0.4rem 1rem;
+  border-radius: 6px;
+  border: 1px solid #7cba3d;
+  background: transparent;
+  color: #c4e64a;
+}
+
+.retryButton:hover {
+  background: rgba(124, 186, 61, 0.12);
+}

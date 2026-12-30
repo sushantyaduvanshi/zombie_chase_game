@@ -1,0 +1,312 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
+import { resolveAssetUrl } from '../../api/resolveAssetUrl'
+import { createGameplayStrategy } from '../../gameplay/createGameplayStrategy'
+import type { GamePlayMode } from '../../gameplay/types'
+import type {
+  GameBootstrapDto,
+  GamePlayDto,
+  GridPosition,
+  HeroSessionResponse,
+  NpcsDto,
+} from '../../api/types'
+import { heroNpcFromDto } from '../../game/map/bootstrapToNpc'
+import { gridToAnchorStyle, mapGridTemplateStyle } from '../../game/map/mapGridLayout'
+import {
+  cellSpriteSizePx,
+  resolveNpcScaleRatio,
+} from '../../game/map/resolveNpcScale'
+import { normalizeNpcAppearance } from '../../game/map/npcAppearanceDefaults'
+import { useGridDebugMode } from '../../hooks/useGridDebugMode'
+import { useHeroGridMovement } from '../../hooks/useHeroGridMovement'
+import { useHeroLifeState } from '../../hooks/useHeroLifeState'
+import { useMapCellMetrics } from '../../hooks/useMapCellMetrics'
+import { useMultiplayerPresence } from '../../hooks/useMultiplayerPresence'
+import { RemoteHeroEntity } from './RemoteHeroEntity'
+import { useWinCondition } from '../../hooks/useWinCondition'
+import { FinishFlagMarker } from './FinishFlagMarker'
+import { GridDebugOverlay } from './GridDebugOverlay'
+import { HeroCorpseOverlay } from './HeroCorpseOverlay'
+import { MapNpcEntity } from './MapNpcEntity'
+import { NpcMapRenderer } from './NpcMapRenderer'
+import { StartMarker } from './StartMarker'
+import styles from './GameMapView.module.css'
+
+export type GameMapViewProps = {
+  bootstrap: GameBootstrapDto
+  playState: GamePlayDto
+  gameMode: GamePlayMode
+  session: HeroSessionResponse | null
+  runEpoch: number
+  playable?: boolean
+  onRequestReplay?: () => void
+  onRequestRejoin?: () => void
+}
+
+function initialZombiePositions(npcs: NpcsDto): Record<string, GridPosition> {
+  const out: Record<string, GridPosition> = {}
+  for (const instance of npcs.npcs) {
+    if (instance.kind === 'zombie') {
+      out[instance.id] = { row: instance.position.row, col: instance.position.col }
+    }
+  }
+  return out
+}
+
+export function GameMapView({
+  bootstrap,
+  playState,
+  gameMode,
+  session,
+  runEpoch,
+  playable = false,
+  onRequestReplay,
+  onRequestRejoin,
+}: GameMapViewProps) {
+  const multiplayerEnabled = gameMode === 'multiplayer'
+  const resetKey = multiplayerEnabled ? session?.hero_id ?? `mp-${runEpoch}` : `solo-${runEpoch}`
+  const { map } = playState
+  const [npcs, setNpcs] = useState<NpcsDto>(playState.npcs)
+  const heroDto = npcs.hero
+  const heroNpc = heroNpcFromDto(heroDto)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const spawnPosition = useMemo<GridPosition>(
+    () => ({
+      row: playState.npcs.hero.position.row,
+      col: playState.npcs.hero.position.col,
+    }),
+    [
+      playState.npcs.hero.position.row,
+      playState.npcs.hero.position.col,
+      resetKey,
+    ],
+  )
+
+  const [heroPosition, setHeroPosition] = useState<GridPosition>(heroDto.position)
+  const [zombiePositions, setZombiePositions] = useState<Record<string, GridPosition>>(() =>
+    initialZombiePositions(playState.npcs),
+  )
+  const [npcSessionKey, setNpcSessionKey] = useState(0)
+
+  useEffect(() => {
+    setNpcs(playState.npcs)
+    setHeroPosition(playState.npcs.hero.position)
+    setZombiePositions(initialZombiePositions(playState.npcs))
+    setNpcSessionKey((k) => k + 1)
+  }, [playState, resetKey])
+
+  const onHeroPositionChange = useCallback((next: GridPosition) => {
+    setHeroPosition(next)
+  }, [])
+
+  const onRespawn = useCallback((position: GridPosition) => {
+    setHeroPosition(position)
+  }, [])
+
+  const onZombiePositionChange = useCallback((id: string, position: GridPosition) => {
+    setZombiePositions((prev) => ({ ...prev, [id]: position }))
+  }, [])
+
+  const gameplayStrategy = useMemo(() => createGameplayStrategy(gameMode), [gameMode])
+
+  const syncHeroState = useCallback(
+    (body: { lives?: number; position?: GridPosition }) => {
+      if (!multiplayerEnabled) return
+      gameplayStrategy.syncHeroState({ bootstrap, session, playState }, session?.hero_id, body)
+    },
+    [multiplayerEnabled, gameplayStrategy, bootstrap, session, playState],
+  )
+
+  const life = useHeroLifeState({
+    initialLives: heroDto.lives,
+    maxLives: heroDto.max_lives,
+    spawnPosition,
+    heroPosition,
+    zombiePositions,
+    playable,
+    onRespawn,
+    onDeath: (at, livesRemaining) => {
+      syncHeroState({ lives: livesRemaining, position: at })
+    },
+    onRespawnSynced: (position, livesRemaining) => {
+      syncHeroState({ lives: livesRemaining, position })
+    },
+  })
+
+  const { hasWon } = useWinCondition({
+    finish: map.finish,
+    heroPosition,
+    playable,
+    lifePhase: life.phase,
+  })
+
+  const movementActive = life.movementEnabled && !hasWon
+  const zombiesActive = life.zombiesEnabled && !hasWon
+
+  /** While dead, do not lure chase zombies to the corpse tile. */
+  const zombieChaseTarget = useMemo(
+    () => (life.phase === 'playing' ? heroPosition : spawnPosition),
+    [life.phase, heroPosition, spawnPosition],
+  )
+
+  const handlePlayAgain = useCallback(() => {
+    if (onRequestReplay) {
+      onRequestReplay()
+      return
+    }
+    onRequestRejoin?.()
+  }, [onRequestReplay, onRequestRejoin])
+
+  const { remoteHeroEntries } = useMultiplayerPresence({
+    enabled: multiplayerEnabled && playable,
+    mapId: session?.map_id,
+    heroId: session?.hero_id,
+    heroPosition,
+    sendMoves: movementActive,
+  })
+
+  const heroStepIntervalMs = Math.max(
+    180,
+    Math.round(heroNpc.getStepDurationSeconds() * 1000),
+  )
+
+  const showGridDebug = useGridDebugMode(playable)
+  const cellMetrics = useMapCellMetrics(stageRef, map.width, map.height)
+
+  const heroScaleRatio = resolveNpcScaleRatio(map, heroNpc.appearance)
+  const heroSpritePx = cellSpriteSizePx(cellMetrics, heroScaleRatio)
+  const heroAppearance = normalizeNpcAppearance('hero', heroDto.appearance)
+
+  const { isMoving: heroMoving, facing: heroFacing } = useHeroGridMovement({
+    grid: map.grid,
+    position: heroPosition,
+    onPositionChange: onHeroPositionChange,
+    enabled: movementActive,
+    stepIntervalMs: heroStepIntervalMs,
+  })
+
+  const mapNpcInstances = useMemo(() => npcs.npcs, [npcs.npcs])
+
+  const gridTemplate = mapGridTemplateStyle(map.width, map.height)
+
+  const heroEntityClass = [styles.heroEntity, styles.heroStepTransition]
+    .filter(Boolean)
+    .join(' ')
+
+  const heroSpriteStyle: CSSProperties = {
+    ['--map-cell-size' as string]: `${heroSpritePx}px`,
+  }
+
+  const showHeroSprite = playable && life.showHeroSprite
+
+  return (
+    <div
+      className={styles.mapRoot}
+      style={{ aspectRatio: `${map.width} / ${map.height}` }}
+      tabIndex={playable && life.phase === 'playing' && !hasWon ? 0 : undefined}
+    >
+      {playable && (
+        <div className={styles.livesHud} aria-live="polite">
+          Lives: {life.lives} / {life.maxLives}
+        </div>
+      )}
+      <div className={styles.mapGridStage} ref={stageRef}>
+        <img
+          className={styles.mapImage}
+          src={resolveAssetUrl(map.image_url)}
+          alt={map.name}
+          draggable={false}
+        />
+        {showGridDebug && (
+          <div className={styles.gridDebugLayer} style={gridTemplate}>
+            <GridDebugOverlay grid={map.grid} />
+          </div>
+        )}
+        <div className={styles.entityLayer}>
+          <StartMarker position={spawnPosition} mapWidth={map.width} mapHeight={map.height} />
+          <FinishFlagMarker position={map.finish} mapWidth={map.width} mapHeight={map.height} />
+          {playable &&
+            multiplayerEnabled &&
+            remoteHeroEntries.map(([id, state]) => (
+              <RemoteHeroEntity
+                key={`remote-${id}`}
+                heroId={id}
+                position={state.position}
+                map={map}
+                cellMetrics={cellMetrics}
+                stepIntervalMs={heroStepIntervalMs}
+              />
+            ))}
+          {mapNpcInstances.map((instance) => (
+            <MapNpcEntity
+              key={`${instance.id}-${npcSessionKey}`}
+              instance={instance}
+              map={map}
+              heroPosition={zombieChaseTarget}
+              playable={playable}
+              zombiesEnabled={zombiesActive}
+              cellMetrics={cellMetrics}
+              onZombiePositionChange={onZombiePositionChange}
+            />
+          ))}
+          {life.showCorpse && life.deathPosition && (
+            <HeroCorpseOverlay
+              position={life.deathPosition}
+              mapWidth={map.width}
+              mapHeight={map.height}
+              appearance={heroAppearance}
+              spriteStyle={heroSpriteStyle}
+            />
+          )}
+          {showHeroSprite && (
+            <div
+              className={heroEntityClass}
+              style={{
+                ...gridToAnchorStyle(heroPosition, map.width, map.height, {
+                  flipHorizontal: heroFacing === 'left',
+                }),
+                ['--npc-step-transition-ms' as string]: `${heroStepIntervalMs}ms`,
+              }}
+            >
+              <div className={styles.entitySprite} style={heroSpriteStyle}>
+                <NpcMapRenderer
+                  appearance={heroAppearance}
+                  isMoving={heroMoving}
+                  npc={heroNpc}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      {playable && hasWon && (
+        <div className={styles.winOverlay} role="dialog" aria-modal="true">
+          <div className={styles.winPanel}>
+            <h2 className={styles.winTitle}>You win!</h2>
+            <p className={styles.winText}>You reached the finish.</p>
+            <button type="button" className={styles.winButton} onClick={handlePlayAgain}>
+              Play again
+            </button>
+          </div>
+        </div>
+      )}
+      {playable && life.phase === 'game_over' && (
+        <div className={styles.gameOverOverlay} role="dialog" aria-modal="true">
+          <div className={styles.gameOverPanel}>
+            <h2 className={styles.gameOverTitle}>You were caught</h2>
+            <p className={styles.gameOverText}>No lives left.</p>
+            <button type="button" className={styles.gameOverButton} onClick={handlePlayAgain}>
+              Play again
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

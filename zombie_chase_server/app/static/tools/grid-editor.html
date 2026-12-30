@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Map grid editor — Zombie Chase</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, -apple-system, sans-serif;
+        line-height: 1.45;
+      }
+
+      body {
+        margin: 0;
+        padding: 1rem 1.25rem 2rem;
+        background: #121418;
+        color: #e8eaed;
+      }
+
+      h1 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin: 0 0 0.35rem;
+      }
+
+      .subtitle {
+        margin: 0 0 1rem;
+        font-size: 0.875rem;
+        color: #9aa0a6;
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+        margin-bottom: 1rem;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 6px;
+        border: 1px solid #3c4043;
+        background: #2d3136;
+        color: inherit;
+        padding: 0.4rem 0.75rem;
+      }
+
+      button:hover {
+        background: #383c42;
+      }
+
+      button.primary {
+        background: #1a5f2a;
+        border-color: #2d8a47;
+      }
+
+      button.primary:hover {
+        background: #227a38;
+      }
+
+      .status {
+        font-size: 0.8rem;
+        color: #9aa0a6;
+      }
+
+      .status.error {
+        color: #f28b82;
+      }
+
+      .mapRoot {
+        width: min(100%, 42rem);
+        margin: 0 auto 1.25rem;
+      }
+
+      .mapGridStage {
+        position: relative;
+        width: 100%;
+      }
+
+      .mapImage {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        user-select: none;
+        pointer-events: none;
+      }
+
+      .gridLayer,
+      .npcLayer {
+        position: absolute;
+        inset: 0;
+        display: grid;
+      }
+
+      .gridLayer {
+        z-index: 1;
+      }
+
+      .npcLayer {
+        z-index: 2;
+        pointer-events: none;
+        overflow: visible;
+      }
+
+      .npcEntity {
+        display: flex;
+        justify-content: center;
+        align-items: flex-end;
+        min-width: 0;
+        min-height: 0;
+        overflow: visible;
+      }
+
+      .npcEntity svg {
+        display: block;
+        flex-shrink: 0;
+      }
+
+      .gridCellWalkable,
+      .gridCellBlocked {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-width: 0;
+        min-height: 0;
+        border: 1px solid rgba(255, 255, 255, 0.04);
+        font-family: ui-monospace, monospace;
+        font-size: clamp(0.35rem, 0.9vw, 0.55rem);
+        font-weight: 500;
+        line-height: 1;
+        text-shadow: 0 0 2px rgba(0, 0, 0, 0.85);
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .gridCellWalkable {
+        color: rgba(200, 255, 180, 0.45);
+        background: rgba(80, 160, 60, 0.06);
+      }
+
+      .gridCellBlocked {
+        color: rgba(255, 160, 160, 0.5);
+        background: rgba(140, 40, 40, 0.1);
+      }
+
+      .gridCellWalkable:hover,
+      .gridCellBlocked:hover {
+        outline: 1px solid rgba(255, 255, 255, 0.25);
+      }
+
+      .gridCellWalkable:focus-visible,
+      .gridCellBlocked:focus-visible {
+        outline: 2px solid #8ab4f8;
+        z-index: 1;
+      }
+
+      .mapMarkerStart,
+      .mapMarkerFinish {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(0.4rem, 1vw, 0.55rem);
+        font-weight: 800;
+        pointer-events: none;
+        opacity: 0.95;
+      }
+
+      .mapMarkerStart {
+        color: #9fdf7a;
+        text-shadow: 0 0 2px #000;
+      }
+
+      .mapMarkerFinish {
+        color: #ff9a9a;
+        text-shadow: 0 0 2px #000;
+      }
+
+      .scalePanel {
+        max-width: 42rem;
+        margin: 0 auto 1rem;
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        border: 1px solid #3c4043;
+        background: #1a1d21;
+        display: none;
+      }
+
+      .scalePanel.visible {
+        display: block;
+      }
+
+      .scalePanel h2 {
+        font-size: 0.95rem;
+        margin: 0 0 0.65rem;
+        font-weight: 600;
+      }
+
+      .scaleRow {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 0.35rem 0.75rem;
+        align-items: center;
+        margin-bottom: 0.65rem;
+        font-size: 0.85rem;
+      }
+
+      .scaleRow label {
+        grid-column: 1 / -1;
+        color: #bdc1c6;
+      }
+
+      .scaleRow input[type='range'] {
+        width: 100%;
+      }
+
+      .scaleRow input[type='number'] {
+        width: 4.5rem;
+        font: inherit;
+        padding: 0.25rem 0.4rem;
+        border-radius: 4px;
+        border: 1px solid #3c4043;
+        background: #2d3136;
+        color: inherit;
+      }
+
+      .scaleRow.override {
+        grid-template-columns: auto 1fr auto;
+      }
+
+      .scaleRow.override label.main {
+        grid-column: 1 / -1;
+      }
+
+      .scaleHint {
+        font-size: 0.75rem;
+        color: #9aa0a6;
+        margin: 0;
+      }
+
+      .outputPanel {
+        max-width: 42rem;
+        margin: 0 auto;
+        display: none;
+      }
+
+      .outputPanel.visible {
+        display: block;
+      }
+
+      .outputPanel h2 {
+        font-size: 1rem;
+        margin: 0 0 0.5rem;
+      }
+
+      .hint {
+        font-size: 0.8rem;
+        color: #9aa0a6;
+        margin: 0 0 0.5rem;
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 14rem;
+        box-sizing: border-box;
+        font-family: ui-monospace, monospace;
+        font-size: 0.75rem;
+        padding: 0.75rem;
+        border-radius: 8px;
+        border: 1px solid #3c4043;
+        background: #1e2126;
+        color: #e8eaed;
+        resize: vertical;
+      }
+
+      .outputActions {
+        margin-top: 0.5rem;
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+      }
+
+      #copyStatus {
+        font-size: 0.8rem;
+        color: #81c995;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Map grid editor</h1>
+    <p class="subtitle">
+      Click cells to toggle walkable (1) / blocked (0). Finalize to copy seed JSON for
+      <code>app/data/default_map.json</code>.
+    </p>
+
+    <div class="toolbar">
+      <button type="button" id="reloadBtn">Reload from server</button>
+      <button type="button" id="finalizeBtn" class="primary">Finalize</button>
+      <span class="status" id="loadStatus"></span>
+    </div>
+
+    <section class="scalePanel" id="scalePanel">
+      <h2>NPC scale</h2>
+      <p class="scaleHint">
+        Matches <code>rendering.npc_scale_ratio</code> and optional
+        <code>spawns.*.appearance.scale_ratio</code> (0.2–5.0). Sprite size =
+        min(cell width, cell height) × ratio.
+      </p>
+      <div class="scaleRow">
+        <label for="mapScaleRange">Map default (<code>rendering.npc_scale_ratio</code>)</label>
+        <input type="range" id="mapScaleRange" min="0.2" max="5" step="0.05" />
+        <input type="number" id="mapScaleNumber" min="0.2" max="5" step="0.05" />
+      </div>
+      <div class="scaleRow override">
+        <label class="main">
+          <input type="checkbox" id="heroScaleOverrideEnabled" />
+          Hero override (<code>appearance.scale_ratio</code>)
+        </label>
+        <span></span>
+        <input type="number" id="heroScaleNumber" min="0.2" max="5" step="0.05" disabled />
+      </div>
+      <div class="scaleRow override">
+        <label class="main">
+          <input type="checkbox" id="zombieScaleOverrideEnabled" />
+          Zombie override (<code>appearance.scale_ratio</code>)
+        </label>
+        <span></span>
+        <input type="number" id="zombieScaleNumber" min="0.2" max="5" step="0.05" disabled />
+      </div>
+    </section>
+
+    <div class="mapRoot" id="mapRoot" hidden>
+      <div class="mapGridStage" id="mapStage">
+        <img class="mapImage" id="mapImage" alt="" draggable="false" />
+        <div class="gridLayer" id="gridLayer"></div>
+        <div class="npcLayer" id="npcLayer"></div>
+      </div>
+    </div>
+
+    <section class="outputPanel" id="outputPanel">
+      <h2>Paste into default_map.json</h2>
+      <p class="hint">
+        After pasting, confirm <code>spawns</code> still sit on walkable cells (value 1) or the
+        server will not start.
+      </p>
+      <textarea id="outputText" readonly></textarea>
+      <div class="outputActions">
+        <button type="button" id="copyBtn">Copy to clipboard</button>
+        <span id="copyStatus"></span>
+      </div>
+    </section>
+
+    <script>
+      const SCALE_MIN = 0.2
+      const SCALE_MAX = 5.0
+      const DEFAULT_MAP_SCALE = 0.85
+
+      const HERO_SVG =
+        '<svg viewBox="0 0 80 100" aria-hidden="true"><ellipse cx="40" cy="96" rx="20" ry="4" fill="rgba(0,0,0,0.35)"/><rect x="32" y="58" width="8" height="28" rx="3" fill="#2d5a8a"/><rect x="40" y="58" width="8" height="28" rx="3" fill="#2d5a8a"/><rect x="28" y="34" width="24" height="28" rx="6" fill="#3d7ab8"/><circle cx="40" cy="24" r="14" fill="#e8c4a0"/><rect x="26" y="36" width="6" height="20" rx="3" fill="#3d7ab8"/><rect x="48" y="36" width="6" height="20" rx="3" fill="#3d7ab8"/></svg>'
+
+      const ZOMBIE_SVG =
+        '<svg viewBox="0 0 80 100" aria-hidden="true"><ellipse cx="40" cy="96" rx="20" ry="4" fill="rgba(0,0,0,0.35)"/><rect x="32" y="58" width="8" height="28" rx="3" fill="#4a5d45"/><rect x="40" y="58" width="8" height="28" rx="3" fill="#4a5d45"/><rect x="28" y="34" width="24" height="28" rx="6" fill="#6b8e5a"/><circle cx="40" cy="24" r="14" fill="#8faa7e"/><circle cx="35" cy="24" r="2.5" fill="#1a1a1a"/><circle cx="45" cy="24" r="2.5" fill="#1a1a1a"/><rect x="26" y="36" width="6" height="20" rx="3" fill="#5a7a4e"/><rect x="48" y="36" width="6" height="20" rx="3" fill="#5a7a4e"/></svg>'
+
+      /** @type {Record<string, unknown> | null} */
+      let originalSeed = null
+      /** @type {number[][]} */
+      let grid = []
+      let mapNpcScale = DEFAULT_MAP_SCALE
+      let heroOverrideEnabled = false
+      let zombieOverrideEnabled = false
+      let heroOverrideScale = DEFAULT_MAP_SCALE
+      let zombieOverrideScale = DEFAULT_MAP_SCALE
+      /** @type {ResizeObserver | null} */
+      let mapResizeObserver = null
+
+      const mapRoot = document.getElementById('mapRoot')
+      const mapStage = document.getElementById('mapStage')
+      const mapImage = document.getElementById('mapImage')
+      const gridLayer = document.getElementById('gridLayer')
+      const npcLayer = document.getElementById('npcLayer')
+      const loadStatus = document.getElementById('loadStatus')
+      const scalePanel = document.getElementById('scalePanel')
+      const outputPanel = document.getElementById('outputPanel')
+      const outputText = document.getElementById('outputText')
+      const copyStatus = document.getElementById('copyStatus')
+      const mapScaleRange = document.getElementById('mapScaleRange')
+      const mapScaleNumber = document.getElementById('mapScaleNumber')
+      const heroScaleOverrideEnabled = document.getElementById('heroScaleOverrideEnabled')
+      const heroScaleNumber = document.getElementById('heroScaleNumber')
+      const zombieScaleOverrideEnabled = document.getElementById('zombieScaleOverrideEnabled')
+      const zombieScaleNumber = document.getElementById('zombieScaleNumber')
+
+      function setLoadStatus(message, isError = false) {
+        loadStatus.textContent = message
+        loadStatus.classList.toggle('error', isError)
+      }
+
+      function gridTemplateStyle(width, height) {
+        return {
+          gridTemplateColumns: `repeat(${width}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${height}, minmax(0, 1fr))`,
+        }
+      }
+
+      function cellPlacement(row, col) {
+        return { gridRow: row + 1, gridColumn: col + 1 }
+      }
+
+      function deepCopyGrid(source) {
+        return source.map((row) => row.slice())
+      }
+
+      function clampScale(value) {
+        const n = Number(value)
+        if (Number.isNaN(n)) return DEFAULT_MAP_SCALE
+        return Math.min(SCALE_MAX, Math.max(SCALE_MIN, n))
+      }
+
+      function markDirty() {
+        outputPanel.classList.remove('visible')
+        copyStatus.textContent = ''
+      }
+
+      function cellMinPx() {
+        const height = grid.length
+        const width = height > 0 ? grid[0].length : 0
+        if (!width || !mapStage.clientWidth) return 0
+        return Math.min(mapStage.clientWidth / width, mapStage.clientHeight / height)
+      }
+
+      function spriteSizePx(scaleRatio) {
+        const cellMin = cellMinPx()
+        if (cellMin <= 0) return 48
+        return Math.max(16, cellMin * clampScale(scaleRatio))
+      }
+
+      function resolveScaleForRole(role) {
+        if (role === 'hero' && heroOverrideEnabled) return clampScale(heroOverrideScale)
+        if (role === 'zombie' && zombieOverrideEnabled) return clampScale(zombieOverrideScale)
+        return clampScale(mapNpcScale)
+      }
+
+      function syncScaleControlsFromState() {
+        mapScaleRange.value = String(mapNpcScale)
+        mapScaleNumber.value = String(mapNpcScale)
+        heroScaleOverrideEnabled.checked = heroOverrideEnabled
+        heroScaleNumber.disabled = !heroOverrideEnabled
+        heroScaleNumber.value = String(heroOverrideScale)
+        zombieScaleOverrideEnabled.checked = zombieOverrideEnabled
+        zombieScaleNumber.disabled = !zombieOverrideEnabled
+        zombieScaleNumber.value = String(zombieOverrideScale)
+      }
+
+      function readScaleFromSeed(data) {
+        const rendering = data.rendering
+        mapNpcScale =
+          rendering && typeof rendering.npc_scale_ratio === 'number'
+            ? clampScale(rendering.npc_scale_ratio)
+            : DEFAULT_MAP_SCALE
+
+        const heroApp = data.spawns?.hero?.appearance
+        const firstZombie = Array.isArray(data.spawns?.npcs)
+          ? data.spawns.npcs.find((n) => n && n.kind === 'zombie')
+          : null
+        const zombieApp = firstZombie?.appearance
+        heroOverrideEnabled =
+          heroApp && heroApp.scale_ratio !== undefined && heroApp.scale_ratio !== null
+        heroOverrideScale = heroOverrideEnabled
+          ? clampScale(heroApp.scale_ratio)
+          : mapNpcScale
+        zombieOverrideEnabled =
+          zombieApp && zombieApp.scale_ratio !== undefined && zombieApp.scale_ratio !== null
+        zombieOverrideScale = zombieOverrideEnabled
+          ? clampScale(zombieApp.scale_ratio)
+          : mapNpcScale
+        syncScaleControlsFromState()
+      }
+
+      function renderGrid() {
+        gridLayer.innerHTML = ''
+        const height = grid.length
+        const width = height > 0 ? grid[0].length : 0
+        Object.assign(gridLayer.style, gridTemplateStyle(width, height))
+
+        for (let row = 0; row < height; row++) {
+          for (let col = 0; col < width; col++) {
+            const cell = grid[row][col]
+            const btn = document.createElement('button')
+            btn.type = 'button'
+            btn.className = cell === 1 ? 'gridCellWalkable' : 'gridCellBlocked'
+            btn.textContent = String(cell)
+            Object.assign(btn.style, cellPlacement(row, col))
+            btn.dataset.row = String(row)
+            btn.dataset.col = String(col)
+            btn.addEventListener('click', () => toggleCell(row, col))
+            btn.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                toggleCell(row, col)
+              }
+            })
+            gridLayer.appendChild(btn)
+          }
+        }
+      }
+
+      function renderNpcs() {
+        npcLayer.innerHTML = ''
+        if (!originalSeed || !originalSeed.spawns) return
+
+        const height = grid.length
+        const width = height > 0 ? grid[0].length : 0
+        Object.assign(npcLayer.style, gridTemplateStyle(width, height))
+
+        /** @type {{ role: string, spawn: { row: number, col: number, id?: string, kind?: string } }[]} */
+        const placements = []
+        const heroSpawn = originalSeed.spawns.hero
+        if (
+          heroSpawn &&
+          typeof heroSpawn.row === 'number' &&
+          typeof heroSpawn.col === 'number'
+        ) {
+          placements.push({ role: 'hero', spawn: heroSpawn })
+        }
+        const npcList = originalSeed.spawns.npcs
+        if (Array.isArray(npcList)) {
+          for (const spawn of npcList) {
+            if (!spawn || typeof spawn.row !== 'number' || typeof spawn.col !== 'number') continue
+            const role = spawn.kind === 'hero' ? 'hero' : 'zombie'
+            placements.push({ role, spawn })
+          }
+        }
+
+        for (const { role, spawn } of placements) {
+          const svg = role === 'hero' ? HERO_SVG : ZOMBIE_SVG
+          const scale = resolveScaleForRole(role)
+          const sizePx = spriteSizePx(scale)
+          const label = spawn.id || role
+
+          const wrap = document.createElement('div')
+          wrap.className = 'npcEntity'
+          wrap.title = `${label} (${spawn.row}, ${spawn.col}) — scale ${scale.toFixed(2)}`
+          Object.assign(wrap.style, cellPlacement(spawn.row, spawn.col))
+
+          const slot = document.createElement('div')
+          slot.innerHTML = svg
+          const graphic = slot.firstElementChild
+          if (graphic) {
+            graphic.style.width = `${sizePx}px`
+            graphic.style.height = `${sizePx * 1.25}px`
+          }
+          wrap.appendChild(graphic || slot)
+          npcLayer.appendChild(wrap)
+        }
+
+        const markers = [
+          {
+            pos: heroSpawn,
+            label: 'S',
+            className: 'mapMarkerStart',
+          },
+          { pos: originalSeed.finish, label: 'F', className: 'mapMarkerFinish' },
+        ]
+        for (const { pos, label, className } of markers) {
+          if (!pos || typeof pos.row !== 'number' || typeof pos.col !== 'number') continue
+          const el = document.createElement('div')
+          el.className = className
+          el.textContent = label
+          el.title = label === 'S' ? 'start' : 'finish'
+          Object.assign(el.style, cellPlacement(pos.row, pos.col))
+          npcLayer.appendChild(el)
+        }
+      }
+
+      function toggleCell(row, col) {
+        grid[row][col] = grid[row][col] === 1 ? 0 : 1
+        renderGrid()
+        markDirty()
+      }
+
+      /**
+       * @param {Record<string, unknown>} seed
+       */
+      function formatSeedObject(seed) {
+        const parts = []
+        parts.push('{')
+
+        const writePair = (key, value, trailingComma) => {
+          const jsonVal =
+            key === 'grid'
+              ? formatGridArray(value)
+              : JSON.stringify(value, null, 2)
+                  .split('\n')
+                  .map((line, i) => (i === 0 ? line : `  ${line}`))
+                  .join('\n')
+          parts.push(`  ${JSON.stringify(key)}: ${jsonVal}${trailingComma ? ',' : ''}`)
+        }
+
+        const keyOrder = [
+          'id',
+          'name',
+          'image_file',
+          'grid',
+          'rendering',
+          'finish',
+          'spawns',
+        ]
+        const present = keyOrder.filter((k) => k in seed)
+        for (const k of Object.keys(seed)) {
+          if (!present.includes(k) && k !== 'image_url') present.push(k)
+        }
+        const keysToEmit = present.filter((k) => k !== 'image_url')
+
+        keysToEmit.forEach((key, index) => {
+          writePair(key, seed[key], index < keysToEmit.length - 1)
+        })
+
+        parts.push('}')
+        return parts.join('\n')
+      }
+
+      function formatGridArray(gridRows) {
+        if (!Array.isArray(gridRows)) return '[]'
+        const rows = gridRows.map((row) => `    ${JSON.stringify(row)}`)
+        return `[\n${rows.join(',\n')}\n  ]`
+      }
+
+      function buildPasteSeed() {
+        const merged = JSON.parse(JSON.stringify(originalSeed))
+        delete merged.image_url
+        merged.grid = deepCopyGrid(grid)
+        merged.rendering = {
+          ...(merged.rendering && typeof merged.rendering === 'object' ? merged.rendering : {}),
+          npc_scale_ratio: clampScale(mapNpcScale),
+        }
+
+        function applyScaleToAppearance(spawn, role) {
+          if (!spawn || typeof spawn !== 'object') return
+          if (!spawn.appearance || typeof spawn.appearance !== 'object') {
+            spawn.appearance = { visual_id: role === 'hero' ? 'hero_default' : 'zombie_default' }
+          }
+          const enabled = role === 'hero' ? heroOverrideEnabled : zombieOverrideEnabled
+          const overrideVal = role === 'hero' ? heroOverrideScale : zombieOverrideScale
+          if (enabled) {
+            spawn.appearance.scale_ratio = clampScale(overrideVal)
+          } else {
+            delete spawn.appearance.scale_ratio
+          }
+        }
+
+        applyScaleToAppearance(merged.spawns?.hero, 'hero')
+        if (Array.isArray(merged.spawns?.npcs)) {
+          for (const entry of merged.spawns.npcs) {
+            const role = entry?.kind === 'hero' ? 'hero' : 'zombie'
+            applyScaleToAppearance(entry, role)
+          }
+        }
+        if (merged.spawns && 'zombie' in merged.spawns) {
+          delete merged.spawns.zombie
+        }
+
+        return merged
+      }
+
+      function ensureMapResizeObserver() {
+        if (mapResizeObserver) return
+        mapResizeObserver = new ResizeObserver(() => {
+          renderNpcs()
+        })
+        mapResizeObserver.observe(mapStage)
+      }
+
+      async function loadFromServer() {
+        setLoadStatus('Loading…')
+        outputPanel.classList.remove('visible')
+        copyStatus.textContent = ''
+
+        try {
+          const res = await fetch('/tools/map-seed')
+          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          const data = await res.json()
+          if (!Array.isArray(data.grid) || data.grid.length === 0) {
+            throw new Error('Invalid seed: missing grid')
+          }
+
+          originalSeed = data
+          grid = deepCopyGrid(data.grid)
+          const height = grid.length
+          const width = grid[0].length
+
+          mapImage.src = data.image_url
+          mapImage.alt = data.name || 'Map'
+          mapRoot.style.aspectRatio = `${width} / ${height}`
+          mapRoot.hidden = false
+
+          readScaleFromSeed(data)
+          scalePanel.classList.add('visible')
+          renderGrid()
+          ensureMapResizeObserver()
+          renderNpcs()
+          setLoadStatus(`${data.name || data.id} — ${width}×${height}`)
+        } catch (err) {
+          setLoadStatus(err instanceof Error ? err.message : 'Load failed', true)
+          mapRoot.hidden = true
+          scalePanel.classList.remove('visible')
+        }
+      }
+
+      function bindScaleControl(rangeEl, numberEl, onChange) {
+        const apply = (raw) => {
+          const v = clampScale(raw)
+          onChange(v)
+          rangeEl.value = String(v)
+          numberEl.value = String(v)
+          renderNpcs()
+          markDirty()
+        }
+        rangeEl.addEventListener('input', () => apply(rangeEl.value))
+        numberEl.addEventListener('input', () => apply(numberEl.value))
+        numberEl.addEventListener('change', () => apply(numberEl.value))
+      }
+
+      bindScaleControl(mapScaleRange, mapScaleNumber, (v) => {
+        mapNpcScale = v
+      })
+
+      heroScaleOverrideEnabled.addEventListener('change', () => {
+        heroOverrideEnabled = heroScaleOverrideEnabled.checked
+        heroScaleNumber.disabled = !heroOverrideEnabled
+        if (heroOverrideEnabled) heroOverrideScale = clampScale(heroScaleNumber.value)
+        renderNpcs()
+        markDirty()
+      })
+      heroScaleNumber.addEventListener('input', () => {
+        if (!heroOverrideEnabled) return
+        heroOverrideScale = clampScale(heroScaleNumber.value)
+        renderNpcs()
+        markDirty()
+      })
+
+      zombieScaleOverrideEnabled.addEventListener('change', () => {
+        zombieOverrideEnabled = zombieScaleOverrideEnabled.checked
+        zombieScaleNumber.disabled = !zombieOverrideEnabled
+        if (zombieOverrideEnabled) zombieOverrideScale = clampScale(zombieScaleNumber.value)
+        renderNpcs()
+        markDirty()
+      })
+      zombieScaleNumber.addEventListener('input', () => {
+        if (!zombieOverrideEnabled) return
+        zombieOverrideScale = clampScale(zombieScaleNumber.value)
+        renderNpcs()
+        markDirty()
+      })
+
+      document.getElementById('reloadBtn').addEventListener('click', () => {
+        loadFromServer()
+      })
+
+      document.getElementById('finalizeBtn').addEventListener('click', () => {
+        if (!originalSeed) return
+        const pasteSeed = buildPasteSeed()
+        outputText.value = formatSeedObject(pasteSeed)
+        outputPanel.classList.add('visible')
+        copyStatus.textContent = ''
+      })
+
+      document.getElementById('copyBtn').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(outputText.value)
+          copyStatus.textContent = 'Copied.'
+        } catch {
+          outputText.select()
+          document.execCommand('copy')
+          copyStatus.textContent = 'Copied.'
+        }
+      })
+
+      loadFromServer()
+    </script>
+  </body>
+</html>
