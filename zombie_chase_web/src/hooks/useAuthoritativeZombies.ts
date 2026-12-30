@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { MapWebSocketHandlers } from '../api/gameSocket'
 import type { GridPosition } from '../api/types'
 import {
@@ -41,24 +41,33 @@ export function useAuthoritativeZombies(enabled: boolean) {
     [enabled],
   )
 
-  const handlers: Pick<MapWebSocketHandlers, 'onMapJoined' | 'onZombieMove'> = {
-    onMapJoined,
-    onZombieMove,
-  }
+  const handlers = useMemo(
+    (): Pick<MapWebSocketHandlers, 'onMapJoined' | 'onZombieMove'> => ({
+      onMapJoined,
+      onZombieMove,
+    }),
+    [onMapJoined, onZombieMove],
+  )
 
-  const renderById: Record<string, AuthoritativeZombieRender> = {}
-  for (const [id, rec] of Object.entries(byId)) {
-    renderById[id] = {
-      networkPosition: rec.networkPosition,
-      stepDurationMs: rec.stepDurationMs,
-      facing: rec.facing,
+  const renderById = useMemo((): Record<string, AuthoritativeZombieRender> => {
+    const out: Record<string, AuthoritativeZombieRender> = {}
+    for (const [id, rec] of Object.entries(byId)) {
+      out[id] = {
+        networkPosition: rec.networkPosition,
+        stepDurationMs: rec.stepDurationMs,
+        facing: rec.facing,
+      }
     }
-  }
+    return out
+  }, [byId])
 
-  const collisionPositions: Record<string, GridPosition> = {}
-  for (const [id, rec] of Object.entries(byId)) {
-    collisionPositions[id] = rec.networkPosition
-  }
+  const collisionPositions = useMemo((): Record<string, GridPosition> => {
+    const out: Record<string, GridPosition> = {}
+    for (const [id, rec] of Object.entries(byId)) {
+      out[id] = rec.networkPosition
+    }
+    return out
+  }, [byId])
 
   return { renderById, collisionPositions, handlers, clear }
 }

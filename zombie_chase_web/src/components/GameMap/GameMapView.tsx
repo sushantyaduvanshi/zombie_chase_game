@@ -223,7 +223,18 @@ export function GameMapView({
   useEffect(() => {
     if (!multiplayerEnabled) return
     if (Object.keys(authoritativeZombiePositions).length === 0) return
-    setZombiePositions((prev) => ({ ...prev, ...authoritativeZombiePositions }))
+    setZombiePositions((prev) => {
+      let changed = false
+      for (const [id, pos] of Object.entries(authoritativeZombiePositions)) {
+        const existing = prev[id]
+        if (existing?.row !== pos.row || existing?.col !== pos.col) {
+          changed = true
+          break
+        }
+      }
+      if (!changed) return prev
+      return { ...prev, ...authoritativeZombiePositions }
+    })
   }, [multiplayerEnabled, authoritativeZombiePositions])
 
   const heroStepIntervalMs = Math.max(
