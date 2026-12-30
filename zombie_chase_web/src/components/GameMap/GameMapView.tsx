@@ -123,6 +123,12 @@ export function GameMapView({
     [multiplayerEnabled, gameplayStrategy, bootstrap, session, playState],
   )
 
+  const lifeWsRef = useRef({
+    sendHeroDowned: (_heroId: string, _lives: number, _at: GridPosition) => {},
+    sendHeroRespawn: (_heroId: string, _lives: number, _position: GridPosition) => {},
+    sendHeroDefeat: (_heroId: string) => {},
+  })
+
   const life = useHeroLifeState({
     initialLives: heroDto.lives,
     maxLives: heroDto.max_lives,
@@ -133,9 +139,15 @@ export function GameMapView({
     onRespawn,
     onDeath: (at, livesRemaining) => {
       syncHeroState({ lives: livesRemaining, position: at })
+      if (multiplayerEnabled && session?.hero_id) {
+        lifeWsRef.current.sendHeroDowned(session.hero_id, livesRemaining, at)
+      }
     },
     onRespawnSynced: (position, livesRemaining) => {
       syncHeroState({ lives: livesRemaining, position })
+      if (multiplayerEnabled && session?.hero_id) {
+        lifeWsRef.current.sendHeroRespawn(session.hero_id, livesRemaining, position)
+      }
     },
   })
 
@@ -163,13 +175,55 @@ export function GameMapView({
     onRequestRejoin?.()
   }, [onRequestReplay, onRequestRejoin])
 
-  const { remoteHeroEntries } = useMultiplayerPresence({
+  const {
+    remoteHeroEntries,
+    authoritativeZombiesById,
+    authoritativeZombiePositions,
+    sendHeroVictory,
+    sendHeroDowned,
+    sendHeroRespawn,
+    sendHeroDefeat,
+    removeRemoteHero,
+  } = useMultiplayerPresence({
     enabled: multiplayerEnabled && playable,
+    authoritativeZombies: zombiesActive,
     mapId: session?.map_id,
     heroId: session?.hero_id,
     heroPosition,
     sendMoves: movementActive,
   })
+
+  lifeWsRef.current.sendHeroDowned = sendHeroDowned
+  lifeWsRef.current.sendHeroRespawn = sendHeroRespawn
+  lifeWsRef.current.sendHeroDefeat = sendHeroDefeat
+
+  const victoryNotifiedRef = useRef(false)
+  const defeatNotifiedRef = useRef(false)
+
+  useEffect(() => {
+    victoryNotifiedRef.current = false
+    defeatNotifiedRef.current = false
+  }, [runEpoch, session?.hero_id])
+
+  useEffect(() => {
+    if (!multiplayerEnabled || !hasWon || !session?.hero_id) return
+    if (victoryNotifiedRef.current) return
+    victoryNotifiedRef.current = true
+    sendHeroVictory(session.hero_id)
+  }, [multiplayerEnabled, hasWon, session?.hero_id, sendHeroVictory])
+
+  useEffect(() => {
+    if (!multiplayerEnabled || life.phase !== 'game_over' || !session?.hero_id) return
+    if (defeatNotifiedRef.current) return
+    defeatNotifiedRef.current = true
+    sendHeroDefeat(session.hero_id)
+  }, [multiplayerEnabled, life.phase, session?.hero_id, sendHeroDefeat])
+
+  useEffect(() => {
+    if (!multiplayerEnabled) return
+    if (Object.keys(authoritativeZombiePositions).length === 0) return
+    setZombiePositions((prev) => ({ ...prev, ...authoritativeZombiePositions }))
+  }, [multiplayerEnabled, authoritativeZombiePositions])
 
   const heroStepIntervalMs = Math.max(
     180,
@@ -238,9 +292,11 @@ export function GameMapView({
                 key={`remote-${id}`}
                 heroId={id}
                 position={state.position}
+                phase={state.phase}
                 map={map}
                 cellMetrics={cellMetrics}
                 stepIntervalMs={heroStepIntervalMs}
+                onFadeComplete={removeRemoteHero}
               />
             ))}
           {mapNpcInstances.map((instance) => (
@@ -252,7 +308,27 @@ export function GameMapView({
               playable={playable}
               zombiesEnabled={zombiesActive}
               cellMetrics={cellMetrics}
-              onZombiePositionChange={onZombiePositionChange}
+              authoritative={
+                instance.kind === 'zombie' && multiplayerEnabled
+                  ? (authoritativeZombiesById[instance.id] ?? {
+                      networkPosition: instance.position,
+                      stepDurationMs: Math.max(
+                        200,
+                        Math.round(
+                          (0.35 /
+                            (instance.walk_speed && instance.walk_speed > 0
+                              ? instance.walk_speed
+                              : 0.5)) *
+                            1000,
+                        ),
+                      ),
+                      facing: 'right' as const,
+                    })
+                  : undefined
+              }
+              onZombiePositionChange={
+                multiplayerEnabled ? undefined : onZombiePositionChange
+              }
             />
           ))}
           {life.showCorpse && life.deathPosition && (

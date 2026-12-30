@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { MapWebSocketHandlers } from '../api/gameSocket'
 import { openMapWebSocket, type GameWebSocket } from '../api/gameSocket'
 import type { GridPosition } from '../api/types'
@@ -58,9 +58,13 @@ export function useHeroMovementSync({
     let cancelled = false
 
     void openMapWebSocket(mapId, heroId, {
-      onMapJoined: (heroes) => handlersRef.current.onMapJoined?.(heroes),
+      onMapJoined: (heroes, zombies) =>
+        handlersRef.current.onMapJoined?.(heroes, zombies),
       onHeroMove: (id, pos) => handlersRef.current.onHeroMove?.(id, pos),
       onHeroLeft: (id) => handlersRef.current.onHeroLeft?.(id),
+      onHeroVictory: (id, pos) => handlersRef.current.onHeroVictory?.(id, pos),
+      onHeroVictoryAck: (id, pos) => handlersRef.current.onHeroVictoryAck?.(id, pos),
+      onZombieMove: (payload) => handlersRef.current.onZombieMove?.(payload),
     })
       .then((socket) => {
         if (cancelled) {
@@ -89,4 +93,28 @@ export function useHeroMovementSync({
     if (!sendMoves || !heroId) return
     flush(heroId, heroPosition)
   }, [sendMoves, heroId, heroPosition.row, heroPosition.col, heroPosition])
+
+  const sendHeroVictory = useCallback((heroIdValue: string) => {
+    socketRef.current?.sendHeroVictory(heroIdValue)
+  }, [])
+
+  const sendHeroDowned = useCallback(
+    (heroIdValue: string, lives: number, position: GridPosition) => {
+      socketRef.current?.sendHeroDowned(heroIdValue, lives, position)
+    },
+    [],
+  )
+
+  const sendHeroRespawn = useCallback(
+    (heroIdValue: string, lives: number, position: GridPosition) => {
+      socketRef.current?.sendHeroRespawn(heroIdValue, lives, position)
+    },
+    [],
+  )
+
+  const sendHeroDefeat = useCallback((heroIdValue: string) => {
+    socketRef.current?.sendHeroDefeat(heroIdValue)
+  }, [])
+
+  return { sendHeroVictory, sendHeroDowned, sendHeroRespawn, sendHeroDefeat }
 }

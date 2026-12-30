@@ -21,10 +21,17 @@ export type UseSmoothedGridPositionResult = {
  * Turns discrete network cell updates into one step at a time, paced at stepIntervalMs,
  * so CSS left/top transitions can finish before the next cell (avoids stutter when WS bursts).
  */
+export type UseSmoothedGridPositionOptions = {
+  /** When the step queue exceeds this length, snap to the latest network cell. */
+  maxQueueLength?: number
+}
+
 export function useSmoothedGridPosition(
   networkPosition: GridPosition,
   stepIntervalMs: number,
+  options?: UseSmoothedGridPositionOptions,
 ): UseSmoothedGridPositionResult {
+  const maxQueueLength = options?.maxQueueLength
   const [display, setDisplay] = useState(networkPosition)
   const [isMoving, setIsMoving] = useState(false)
   const [facing, setFacing] = useState<GridFacing>('right')
@@ -89,9 +96,23 @@ export function useSmoothedGridPosition(
       return
     }
 
+    if (
+      typeof maxQueueLength === 'number' &&
+      maxQueueLength > 0 &&
+      queueRef.current.length >= maxQueueLength
+    ) {
+      queueRef.current = []
+      steppingRef.current = false
+      displayRef.current = target
+      setDisplay(target)
+      setIsMoving(false)
+      updateFacing(displayRef.current, target)
+      return
+    }
+
     queueRef.current.push({ row: target.row, col: target.col })
     drainRef.current()
-  }, [networkPosition.row, networkPosition.col])
+  }, [networkPosition.row, networkPosition.col, maxQueueLength])
 
   useEffect(() => {
     return () => {

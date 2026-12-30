@@ -29,7 +29,7 @@ Vite proxies `/health`, `/api`, `/game`, `/static`, and `/ws` to the API (`vite.
 1. **Loading** — health check, `GET /game/bootstrap`, map image preload (minimum loader time). **No WebSocket** on this step.
 2. **Mode select** — **Solo** or **Multiplayer**.
 3. **Solo** — map transition → play immediately. During play there are **no** hero session APIs and **no** WebSocket; state is built from `spawn_templates` in bootstrap. **Play again** resets locally from bootstrap.
-4. **Multiplayer** — WebSocket ping, map transition → **hero name** → `POST /api/heroes/session` → play. WebSocket `join_map` and **`hero_move`** sync other players; remote heroes show name labels. **Play again** uses session replay (same as before).
+4. **Multiplayer** — WebSocket ping, map transition → **hero name** → `POST /api/heroes/session` → play. WebSocket `join_map` and **`hero_move`** sync other players; **`zombie_move`** drives zombie positions (server authority). Remote heroes show name labels. **Play again** uses session replay (same as before). **Solo** still runs zombie AI locally.
 
 Zombie NPC movement stays local per browser in both modes.
 

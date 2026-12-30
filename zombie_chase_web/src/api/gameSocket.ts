@@ -33,7 +33,7 @@ export function connectAndPing(): Promise<void> {
       CONNECT_TIMEOUT_MS,
     )
 
-    let pongTimer: ReturnType<typeof setTimeout>
+    let pongTimer: number
 
     ws.onopen = () => {
       window.clearTimeout(connectTimer)
@@ -66,14 +66,38 @@ export type MapPresenceHero = {
   position: GridPosition
 }
 
+export type MapJoinedZombieSnapshot = {
+  zombie_id: string
+  position: GridPosition
+  walk_speed?: number
+  movement_mode?: string
+  seq?: number
+}
+
 export type MapWebSocketHandlers = {
-  onMapJoined?: (heroes: MapPresenceHero[]) => void
+  onMapJoined?: (
+    heroes: MapPresenceHero[],
+    zombies?: MapJoinedZombieSnapshot[],
+  ) => void
   onHeroMove?: (heroId: string, position: GridPosition) => void
   onHeroLeft?: (heroId: string) => void
+  onHeroVictory?: (heroId: string, position: GridPosition) => void
+  onHeroVictoryAck?: (heroId: string, position: GridPosition) => void
+  onZombieMove?: (payload: {
+    zombie_id: string
+    to: GridPosition
+    facing?: 'left' | 'right' | null
+    step_duration_ms?: number
+    seq: number
+  }) => void
 }
 
 export type GameWebSocket = {
   sendHeroMove: (heroId: string, position: GridPosition) => void
+  sendHeroVictory: (heroId: string) => void
+  sendHeroDowned: (heroId: string, lives: number, position: GridPosition) => void
+  sendHeroRespawn: (heroId: string, lives: number, position: GridPosition) => void
+  sendHeroDefeat: (heroId: string) => void
   close: () => void
 }
 
@@ -109,8 +133,14 @@ export function openMapWebSocket(
         const payload = JSON.parse(String(event.data)) as {
           event?: string
           heroes?: MapPresenceHero[]
+          zombies?: MapJoinedZombieSnapshot[]
           hero_id?: string
           position?: GridPosition
+          zombie_id?: string
+          to?: GridPosition
+          facing?: 'left' | 'right' | null
+          step_duration_ms?: number
+          seq?: number
         }
         if (payload.event === 'map_joined' && Array.isArray(payload.heroes)) {
           if (!settled) {
@@ -126,12 +156,62 @@ export function openMapWebSocket(
                   }),
                 )
               },
+              sendHeroVictory(victoryHeroId: string) {
+                if (ws.readyState !== WebSocket.OPEN) return
+                ws.send(JSON.stringify({ event: 'hero_victory', hero_id: victoryHeroId }))
+              },
+              sendHeroDowned(downedHeroId: string, lives: number, position: GridPosition) {
+                if (ws.readyState !== WebSocket.OPEN) return
+                ws.send(
+                  JSON.stringify({
+                    event: 'hero_downed',
+                    hero_id: downedHeroId,
+                    lives,
+                    position: { row: position.row, col: position.col },
+                  }),
+                )
+              },
+              sendHeroRespawn(respawnHeroId: string, lives: number, position: GridPosition) {
+                if (ws.readyState !== WebSocket.OPEN) return
+                ws.send(
+                  JSON.stringify({
+                    event: 'hero_respawn',
+                    hero_id: respawnHeroId,
+                    lives,
+                    position: { row: position.row, col: position.col },
+                  }),
+                )
+              },
+              sendHeroDefeat(defeatHeroId: string) {
+                if (ws.readyState !== WebSocket.OPEN) return
+                ws.send(JSON.stringify({ event: 'hero_defeat', hero_id: defeatHeroId }))
+              },
               close() {
                 ws.close()
               },
             })
           }
-          handlers.onMapJoined?.(payload.heroes)
+          handlers.onMapJoined?.(
+            payload.heroes,
+            Array.isArray(payload.zombies) ? payload.zombies : undefined,
+          )
+          return
+        }
+        if (
+          payload.event === 'zombie_move' &&
+          typeof payload.zombie_id === 'string' &&
+          payload.to &&
+          typeof payload.to.row === 'number' &&
+          typeof payload.to.col === 'number' &&
+          typeof payload.seq === 'number'
+        ) {
+          handlers.onZombieMove?.({
+            zombie_id: payload.zombie_id,
+            to: payload.to,
+            facing: payload.facing,
+            step_duration_ms: payload.step_duration_ms,
+            seq: payload.seq,
+          })
           return
         }
         if (
@@ -146,6 +226,26 @@ export function openMapWebSocket(
         }
         if (payload.event === 'hero_left' && typeof payload.hero_id === 'string') {
           handlers.onHeroLeft?.(payload.hero_id)
+          return
+        }
+        if (
+          payload.event === 'hero_victory' &&
+          typeof payload.hero_id === 'string' &&
+          payload.position &&
+          typeof payload.position.row === 'number' &&
+          typeof payload.position.col === 'number'
+        ) {
+          handlers.onHeroVictory?.(payload.hero_id, payload.position)
+          return
+        }
+        if (
+          payload.event === 'hero_victory_ack' &&
+          typeof payload.hero_id === 'string' &&
+          payload.position &&
+          typeof payload.position.row === 'number' &&
+          typeof payload.position.col === 'number'
+        ) {
+          handlers.onHeroVictoryAck?.(payload.hero_id, payload.position)
         }
       } catch {
         /* ignore malformed */

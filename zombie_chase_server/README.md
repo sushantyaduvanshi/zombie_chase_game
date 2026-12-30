@@ -56,14 +56,64 @@ Room state and hero lives are stored **in memory** (process-local, thread-safe).
 |-------|-----------|--------|
 | `ping` / `pong` | C↔S | Loader health check |
 | `join_map` | C→S | `map_id`, `hero_id` — active session required |
-| `map_joined` | S→C | Other heroes on map + positions |
+| `map_joined` | S→C | Heroes + zombies on map (positions, `seq`, `walk_speed`, `movement_mode`) |
 | `hero_move` | C→S | Updates server position; `hero_move_ack` to mover |
 | `hero_move` | S→C | Broadcast to other players on same `map_id` |
+| `zombie_move` | S→C | Server-authoritative zombie step (multiplayer; one subscriber starts the room engine) |
 | `hero_left` | S→C | Peer disconnected |
+| `hero_victory` | C→S | Winner at finish; validates position and marks session `finished` |
+| `hero_victory_ack` | S→C | Ack to winner after validation |
+| `hero_victory` | S→C | Broadcast to other players on the map (not `hero_left`) |
+| `hero_downed` | C→S | Caught: `lives`, `position` (death cell); marks hero not chaseable |
+| `hero_downed_ack` | S→C | Ack to downed player |
+| `hero_respawn` | C→S | After death fade: `lives`, `position` (spawn); restores chase eligibility |
+| `hero_respawn_ack` | S→C | Ack; broadcasts `hero_move` to peers |
+| `hero_defeat` | C→S | Game over (`lives` 0); marks session `abandoned`, leaves map room |
+| `hero_defeat_ack` | S→C | Ack to defeated player |
+| `hero_defeat` | S→C | Broadcast to other players on the map |
 
-Closing the gameplay WebSocket after `join_map` marks that hero session **`abandoned`** (frees the name for a new session). Loader-only `ping` connections do not join a map and do not change session status.
+Intentional wins use **`hero_victory`**; the winner is unsubscribed from the map channel without a **`hero_left`** event. Downed heroes are omitted from zombie chase targets until **`hero_respawn`**.
 
-NPC/zombie movement is **not** synced over WebSocket (local per client).
+Disconnecting the gameplay WebSocket stops map-channel subscription and the zombie room loop when no subscribers remain; hero session status is unchanged (reuse requires `PATCH` finish/abandon flows or **`hero_victory`**).
+
+#### `zombie_move` (server → client)
+
+```json
+{
+  "event": "zombie_move",
+  "map_id": "stage-1",
+  "zombie_id": "zombie_1",
+  "from": { "row": 9, "col": 14 },
+  "to": { "row": 9, "col": 13 },
+  "facing": "left",
+  "movement_mode": "chase_hero",
+  "step_duration_ms": 700,
+  "seq": 42,
+  "server_ts_ms": 1735560000123
+}
+```
+
+Clients ignore events when `seq` is not greater than the last `seq` for that `zombie_id`.
+
+#### Webhook: `POST /api/webhooks/maps/{map_id}/zombies`
+
+Optional header `X-Webhook-Secret` when `ZOMBIE_WEBHOOK_SECRET` is set.
+
+```json
+{
+  "updates": [
+    {
+      "zombie_id": "zombie_1",
+      "seq": 100,
+      "position": { "row": 10, "col": 9 },
+      "movement_mode": "chase_hero",
+      "walk_speed": 0.5
+    }
+  ]
+}
+```
+
+Applies each update only when `seq` is strictly newer than stored state.
 
 ### Map grid editor (dev)
 

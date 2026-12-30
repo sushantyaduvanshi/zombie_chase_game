@@ -1,10 +1,13 @@
 import { useEffect, useMemo } from 'react'
+import type { MapWebSocketHandlers } from '../api/gameSocket'
 import type { GridPosition } from '../api/types'
+import { useAuthoritativeZombies } from './useAuthoritativeZombies'
 import { useHeroMovementSync } from './useHeroMovementSync'
 import { useRemoteHeroes } from './useRemoteHeroes'
 
 export type UseMultiplayerPresenceOptions = {
   enabled: boolean
+  authoritativeZombies: boolean
   mapId: string | undefined
   heroId: string | undefined
   heroPosition: GridPosition
@@ -13,24 +16,56 @@ export type UseMultiplayerPresenceOptions = {
 
 export function useMultiplayerPresence({
   enabled,
+  authoritativeZombies,
   mapId,
   heroId,
   heroPosition,
   sendMoves,
 }: UseMultiplayerPresenceOptions) {
-  const { remoteHeroes, clearRemotes, handlers } = useRemoteHeroes(heroId)
+  const {
+    remoteHeroes,
+    clearRemotes,
+    removeRemoteHero,
+    handlers: remoteHandlers,
+  } = useRemoteHeroes(heroId)
+  const {
+    renderById: authoritativeZombiesById,
+    collisionPositions: authoritativeZombiePositions,
+    handlers: zombieHandlers,
+    clear: clearAuthoritativeZombies,
+  } = useAuthoritativeZombies(enabled && authoritativeZombies)
 
   useEffect(() => {
-    if (!enabled) clearRemotes()
-  }, [enabled, heroId, clearRemotes])
+    if (!enabled) {
+      clearRemotes()
+      clearAuthoritativeZombies()
+    }
+  }, [enabled, heroId, clearRemotes, clearAuthoritativeZombies])
 
-  useHeroMovementSync({
+  const wsHandlers = useMemo((): MapWebSocketHandlers => {
+    const { onMapJoined: onHeroesJoined, onHeroMove, onHeroLeft, onHeroVictory } =
+      remoteHandlers
+    const { onMapJoined: onZombiesJoined, onZombieMove } = zombieHandlers
+    return {
+      onMapJoined: (heroes, zombies) => {
+        onHeroesJoined(heroes)
+        onZombiesJoined?.(heroes, zombies)
+      },
+      onHeroMove,
+      onHeroLeft,
+      onHeroVictory,
+      onZombieMove,
+    }
+  }, [remoteHandlers, zombieHandlers])
+
+  const { sendHeroVictory, sendHeroDowned, sendHeroRespawn, sendHeroDefeat } =
+    useHeroMovementSync({
     mapId,
     heroId,
     heroPosition,
     connected: enabled,
     sendMoves: enabled && sendMoves,
-    wsHandlers: handlers,
+    wsHandlers,
   })
 
   const remoteHeroEntries = useMemo(
@@ -38,5 +73,14 @@ export function useMultiplayerPresence({
     [remoteHeroes],
   )
 
-  return { remoteHeroEntries }
+  return {
+    remoteHeroEntries,
+    authoritativeZombiesById,
+    authoritativeZombiePositions,
+    sendHeroVictory,
+    sendHeroDowned,
+    sendHeroRespawn,
+    sendHeroDefeat,
+    removeRemoteHero,
+  }
 }

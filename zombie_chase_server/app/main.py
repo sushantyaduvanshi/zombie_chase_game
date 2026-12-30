@@ -1,4 +1,5 @@
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -9,11 +10,19 @@ from fastapi.staticfiles import StaticFiles
 from app.routers import game as game_router
 from app.routers import heroes as heroes_router
 from app.routers import tools as tools_router
+from app.routers import webhooks as webhooks_router
 from app.services.ws_events import handle_ws_disconnect, handle_ws_message
+from app.services.zombie_room_engine import zombie_room_engine
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="Zombie Chase Server")
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    yield
+    await zombie_room_engine.shutdown_all()
+
+
+app = FastAPI(title="Zombie Chase Server", lifespan=_lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,6 +36,7 @@ app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 app.include_router(game_router.router)
 app.include_router(heroes_router.router)
 app.include_router(tools_router.router)
+app.include_router(webhooks_router.router)
 
 
 @app.get("/health")

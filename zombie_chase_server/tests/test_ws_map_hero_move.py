@@ -5,6 +5,14 @@ from app.main import app
 MAP_ID = "stage-1"
 
 
+def recv_until(ws, event: str, *, max_messages: int = 30) -> dict:
+    for _ in range(max_messages):
+        msg = ws.receive_json()
+        if msg.get("event") == event:
+            return msg
+    raise AssertionError(f"did not receive {event!r} within {max_messages} messages")
+
+
 def test_join_map_requires_active_session() -> None:
     with TestClient(app).websocket_connect("/ws") as ws:
         ws.send_json(
@@ -54,12 +62,10 @@ def test_hero_move_broadcast_to_peer() -> None:
                     "position": {"row": 7, "col": 2},
                 }
             )
-            ack = ws_a.receive_json()
-            assert ack["event"] == "hero_move_ack"
+            ack = recv_until(ws_a, "hero_move_ack")
             assert ack["position"] == {"row": 7, "col": 2}
 
-            broadcast = ws_b.receive_json()
-            assert broadcast["event"] == "hero_move"
+            broadcast = recv_until(ws_b, "hero_move")
             assert broadcast["hero_id"] == "Mover"
             assert broadcast["map_id"] == MAP_ID
             assert broadcast["position"] == {"row": 7, "col": 2}
@@ -84,7 +90,7 @@ def test_hero_move_before_join_rejected() -> None:
             assert msg["code"] == "not_joined"
 
 
-def test_disconnect_after_join_map_abandons_session() -> None:
+def test_disconnect_after_join_map_keeps_session_active() -> None:
     with TestClient(app) as client:
         assert (
             client.post(
@@ -103,7 +109,7 @@ def test_disconnect_after_join_map_abandons_session() -> None:
             "/api/heroes/session",
             json={"heroName": "Dropper", "mapId": MAP_ID},
         )
-        assert again.status_code == 201
+        assert again.status_code == 409
 
 
 def test_hero_move_id_mismatch_rejected() -> None:
@@ -124,6 +130,5 @@ def test_hero_move_id_mismatch_rejected() -> None:
                     "position": {"row": 6, "col": 1},
                 }
             )
-            msg = ws.receive_json()
-            assert msg["event"] == "error"
+            msg = recv_until(ws, "error")
             assert msg["code"] == "hero_id_mismatch"

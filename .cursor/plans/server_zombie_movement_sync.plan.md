@@ -4,22 +4,22 @@ overview: Add per-mapId authoritative zombie stepping on the server (ported grid
 todos:
   - id: py-grid-ai
     content: Port grid movement + zombie strategies to app/game/; nearest-hero chase; unit tests
-    status: pending
+    status: completed
   - id: store-zombie-runtime
     content: Extend game_memory_store with zombie positions, seq, webhook apply
-    status: pending
+    status: completed
   - id: zombie-room-engine
     content: "Async ZombieRoomEngine: per-zombie paced tasks, hub refcount start/stop, broadcast zombie_move"
-    status: pending
+    status: completed
   - id: ws-webhook-api
     content: map_joined.zombies, ws_events hooks, POST webhooks router + docs
-    status: pending
+    status: completed
   - id: client-authoritative-zombies
     content: WS handlers, useAuthoritativeZombies, MapNpcEntity/GameMapView multiplayer path + tests
-    status: pending
+    status: completed
   - id: integration-tests-readme
     content: pytest WS/pacing/isolation; web reducer test; README event schemas
-    status: pending
+    status: completed
 isProject: false
 ---
 
@@ -45,13 +45,12 @@ sequenceDiagram
   WsEvents->>Engine: ensure_started
   WsEvents->>Client: map_joined
 
-  loop [Each zombie paced]
-    Engine->>Store: read state
-    Engine->>Engine: pickNext cell
-    Engine->>Store: commit step
-    Engine->>Hub: broadcast zombie_move
-    Hub->>Client: zombie_move
-  end
+  Note over Engine,Client: Repeats per zombie after step delay
+  Engine->>Store: read state
+  Engine->>Engine: pickNext cell
+  Engine->>Store: commit step
+  Engine->>Hub: broadcast move
+  Hub->>Client: zombie_move
 
   Client->>WsEvents: disconnect
   WsEvents->>Hub: unsubscribe

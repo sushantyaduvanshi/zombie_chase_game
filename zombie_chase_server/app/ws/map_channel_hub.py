@@ -31,6 +31,9 @@ class MapChannelHub:
     def get_peer(self, websocket: WebSocket) -> MapPeer | None:
         return self._socket_peer.get(id(websocket))
 
+    def subscriber_count(self, map_id: str) -> int:
+        return len(self._channels.get(map_id, []))
+
     async def subscribe(
         self, websocket: WebSocket, map_id: str, hero_id: str
     ) -> MapJoinResult:
@@ -40,7 +43,9 @@ class MapChannelHub:
         self._socket_peer[id(websocket)] = peer
         return MapJoinResult(map_id=map_id, hero_id=hero_id)
 
-    async def unsubscribe(self, websocket: WebSocket) -> MapPeer | None:
+    async def unsubscribe(
+        self, websocket: WebSocket, *, broadcast_hero_left: bool = True
+    ) -> MapPeer | None:
         peer = self._socket_peer.pop(id(websocket), None)
         if peer is None:
             return None
@@ -50,15 +55,16 @@ class MapChannelHub:
         ]
         if not self._channels[peer.map_id]:
             del self._channels[peer.map_id]
-        await self.broadcast(
-            peer.map_id,
-            {
-                "event": "hero_left",
-                "map_id": peer.map_id,
-                "hero_id": peer.hero_id,
-            },
-            exclude=None,
-        )
+        if broadcast_hero_left:
+            await self.broadcast(
+                peer.map_id,
+                {
+                    "event": "hero_left",
+                    "map_id": peer.map_id,
+                    "hero_id": peer.hero_id,
+                },
+                exclude=None,
+            )
         return peer
 
     async def broadcast(

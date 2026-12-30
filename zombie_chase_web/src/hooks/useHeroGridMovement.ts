@@ -49,8 +49,8 @@ export function useHeroGridMovement({
   const pressedKeysRef = useRef<Set<string>>(new Set())
   const lastKeyRef = useRef<string | null>(null)
   const positionRef = useRef(position)
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const intervalRef = useRef<number | null>(null)
+  const idleTimerRef = useRef<number | null>(null)
 
   positionRef.current = position
 
