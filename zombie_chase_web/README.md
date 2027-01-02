@@ -42,6 +42,12 @@ npm run preview
 
 Set `VITE_API_ORIGIN` at build time if the API is on another host.
 
+### Touch controls (phones / tablets)
+
+During play, an on-screen D-pad appears on coarse-pointer devices or viewports **≤ 1024px** wide. It is fixed to the **bottom-right** of the screen (with safe-area margin); tap **⚙** above the pad to move controls to the left. Side preference is saved in `localStorage`. Movement matches arrow keys (attack remains keyboard-only).
+
+**Manual QA (DevTools device mode):** desktop + mouse → no pad, WASD/arrows work; narrow emulation → pad visible and stepping matches keyboard pacing; release all directions → hero stops; win or game over → pad hidden and no stuck movement.
+
 ### Debug grid overlay
 
 Set `VITE_DEBUG_GRID=true` or press **\`** on the playable map to toggle walkability overlay.

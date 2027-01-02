@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { GridPosition } from '../api/types'
 import { isWalkable } from '../game/map/isWalkable'
 
@@ -28,12 +28,29 @@ const ARROW_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
 
 const IDLE_DEBOUNCE_MS = 150
 
+function mergedPressed(
+  keyboard: Set<string>,
+  external: Set<string> | undefined,
+): Set<string> {
+  if (!external?.size) return keyboard
+  const out = new Set(keyboard)
+  for (const key of external) out.add(key)
+  return out
+}
+
+function lastPressedKey(merged: Set<string>, previousLast: string | null): string | null {
+  if (previousLast && merged.has(previousLast)) return previousLast
+  const keys = [...merged]
+  return keys.length > 0 ? keys[keys.length - 1]! : null
+}
+
 export type UseHeroGridMovementOptions = {
   grid: number[][]
   position: GridPosition
   onPositionChange: (next: GridPosition) => void
   enabled: boolean
   stepIntervalMs: number
+  externalKeysRef?: MutableRefObject<Set<string>>
 }
 
 export function useHeroGridMovement({
@@ -42,6 +59,7 @@ export function useHeroGridMovement({
   onPositionChange,
   enabled,
   stepIntervalMs,
+  externalKeysRef,
 }: UseHeroGridMovementOptions) {
   const [isMoving, setIsMoving] = useState(false)
   const [facing, setFacing] = useState<Facing>('right')
@@ -51,8 +69,13 @@ export function useHeroGridMovement({
   const positionRef = useRef(position)
   const intervalRef = useRef<number | null>(null)
   const idleTimerRef = useRef<number | null>(null)
+  const externalKeysRefStable = externalKeysRef
 
   positionRef.current = position
+
+  const getMerged = useCallback(() => {
+    return mergedPressed(pressedKeysRef.current, externalKeysRefStable?.current)
+  }, [externalKeysRefStable])
 
   const clearIdleTimer = () => {
     if (idleTimerRef.current !== null) {
@@ -64,11 +87,11 @@ export function useHeroGridMovement({
   const scheduleIdle = useCallback(() => {
     clearIdleTimer()
     idleTimerRef.current = window.setTimeout(() => {
-      if (pressedKeysRef.current.size === 0) {
+      if (getMerged().size === 0) {
         setIsMoving(false)
       }
     }, IDLE_DEBOUNCE_MS)
-  }, [])
+  }, [getMerged])
 
   const stopInterval = useCallback(() => {
     if (intervalRef.current !== null) {
@@ -95,10 +118,12 @@ export function useHeroGridMovement({
   )
 
   const tick = useCallback(() => {
-    const lastKey = lastKeyRef.current
+    const merged = getMerged()
+    const lastKey = lastPressedKey(merged, lastKeyRef.current)
+    lastKeyRef.current = lastKey
     if (!lastKey || !KEY_TO_DIR[lastKey]) return
     tryStep(KEY_TO_DIR[lastKey])
-  }, [tryStep])
+  }, [getMerged, tryStep])
 
   const startInterval = useCallback(() => {
     if (intervalRef.current !== null) return
@@ -106,10 +131,24 @@ export function useHeroGridMovement({
     intervalRef.current = window.setInterval(tick, stepIntervalMs)
   }, [tick, stepIntervalMs])
 
+  const syncPressedState = useCallback(() => {
+    const merged = getMerged()
+    lastKeyRef.current = lastPressedKey(merged, lastKeyRef.current)
+    if (merged.size === 0) {
+      stopInterval()
+      scheduleIdle()
+      return
+    }
+    setIsMoving(true)
+    clearIdleTimer()
+    startInterval()
+  }, [getMerged, startInterval, stopInterval, scheduleIdle])
+
   useEffect(() => {
     if (!enabled) {
       pressedKeysRef.current.clear()
       lastKeyRef.current = null
+      externalKeysRefStable?.current.clear()
       stopInterval()
       scheduleIdle()
       return
@@ -133,11 +172,9 @@ export function useHeroGridMovement({
       const code = event.key
       if (!(code in KEY_TO_DIR)) return
       pressedKeysRef.current.delete(code)
-      if (lastKeyRef.current === code) {
-        const remaining = [...pressedKeysRef.current]
-        lastKeyRef.current = remaining.length > 0 ? remaining[remaining.length - 1]! : null
-      }
-      if (pressedKeysRef.current.size === 0) {
+      const merged = getMerged()
+      lastKeyRef.current = lastPressedKey(merged, lastKeyRef.current)
+      if (merged.size === 0) {
         stopInterval()
         scheduleIdle()
       }
@@ -152,7 +189,7 @@ export function useHeroGridMovement({
       clearIdleTimer()
       pressedKeysRef.current.clear()
     }
-  }, [enabled, startInterval, stopInterval, scheduleIdle])
+  }, [enabled, getMerged, startInterval, stopInterval, scheduleIdle, externalKeysRefStable])
 
-  return { isMoving, facing }
+  return { isMoving, facing, syncPressedState }
 }

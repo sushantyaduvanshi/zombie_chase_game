@@ -11,7 +11,7 @@ export type Facing = 'left' | 'right'
 export type UseZombieGridMovementOptions = {
   grid: number[][]
   position: GridPosition
-  heroPosition: GridPosition
+  heroPosition: GridPosition | null
   onPositionChange: (next: GridPosition) => void
   enabled: boolean
   stepIntervalMs: number

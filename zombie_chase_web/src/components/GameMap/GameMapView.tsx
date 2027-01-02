@@ -25,6 +25,7 @@ import {
 import { normalizeNpcAppearance } from '../../game/map/npcAppearanceDefaults'
 import { useGridDebugMode } from '../../hooks/useGridDebugMode'
 import { useHeroGridMovement } from '../../hooks/useHeroGridMovement'
+import { useTouchGamepadVisible } from '../../hooks/useTouchGamepadVisible'
 import { useHeroLifeState } from '../../hooks/useHeroLifeState'
 import { useMapCellMetrics } from '../../hooks/useMapCellMetrics'
 import { useMultiplayerPresence } from '../../hooks/useMultiplayerPresence'
@@ -36,6 +37,7 @@ import { HeroCorpseOverlay } from './HeroCorpseOverlay'
 import { MapNpcEntity } from './MapNpcEntity'
 import { NpcMapRenderer } from './NpcMapRenderer'
 import { StartMarker } from './StartMarker'
+import { TouchGamepad } from './TouchGamepad'
 import styles from './GameMapView.module.css'
 
 export type GameMapViewProps = {
@@ -160,11 +162,13 @@ export function GameMapView({
 
   const movementActive = life.movementEnabled && !hasWon
   const zombiesActive = life.zombiesEnabled && !hasWon
+  const touchPadVisible = useTouchGamepadVisible(playable, movementActive)
+  const externalKeysRef = useRef(new Set<string>())
 
-  /** While dead, do not lure chase zombies to the corpse tile. */
-  const zombieChaseTarget = useMemo(
-    () => (life.phase === 'playing' ? heroPosition : spawnPosition),
-    [life.phase, heroPosition, spawnPosition],
+  /** While dead/down, omit chase target so solo zombies random-walk like server MP. */
+  const chaseHeroTarget = useMemo(
+    () => (life.phase === 'playing' ? heroPosition : null),
+    [life.phase, heroPosition],
   )
 
   const handlePlayAgain = useCallback(() => {
@@ -249,12 +253,13 @@ export function GameMapView({
   const heroSpritePx = cellSpriteSizePx(cellMetrics, heroScaleRatio)
   const heroAppearance = normalizeNpcAppearance('hero', heroDto.appearance)
 
-  const { isMoving: heroMoving, facing: heroFacing } = useHeroGridMovement({
+  const { isMoving: heroMoving, facing: heroFacing, syncPressedState } = useHeroGridMovement({
     grid: map.grid,
     position: heroPosition,
     onPositionChange: onHeroPositionChange,
     enabled: movementActive,
     stepIntervalMs: heroStepIntervalMs,
+    externalKeysRef,
   })
 
   const mapNpcInstances = useMemo(() => npcs.npcs, [npcs.npcs])
@@ -273,7 +278,9 @@ export function GameMapView({
 
   return (
     <div
-      className={styles.mapRoot}
+      className={[styles.mapRoot, touchPadVisible ? styles.mapRootTouchPlay : '']
+        .filter(Boolean)
+        .join(' ')}
       style={{ aspectRatio: `${map.width} / ${map.height}` }}
       tabIndex={playable && life.phase === 'playing' && !hasWon ? 0 : undefined}
     >
@@ -281,6 +288,9 @@ export function GameMapView({
         <div className={styles.livesHud} aria-live="polite">
           Lives: {life.lives} / {life.maxLives}
         </div>
+      )}
+      {touchPadVisible && (
+        <TouchGamepad externalKeysRef={externalKeysRef} onHeldChange={syncPressedState} />
       )}
       <div className={styles.mapGridStage} ref={stageRef}>
         <img
@@ -317,7 +327,7 @@ export function GameMapView({
               key={`${instance.id}-${npcSessionKey}`}
               instance={instance}
               map={map}
-              heroPosition={zombieChaseTarget}
+              heroPosition={chaseHeroTarget}
               playable={playable}
               zombiesEnabled={zombiesActive}
               cellMetrics={cellMetrics}

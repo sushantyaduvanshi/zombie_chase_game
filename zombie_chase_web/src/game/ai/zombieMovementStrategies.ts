@@ -13,7 +13,7 @@ export type ZombieMovementStrategy = {
   pickNext(
     grid: number[][],
     zombie: GridPosition,
-    hero: GridPosition,
+    hero?: GridPosition | null,
   ): GridPosition | null
 }
 
@@ -30,12 +30,17 @@ export function createChaseHeroZombieStrategy(): ZombieMovementStrategy {
   const randomWalker = createPersistentRandomWalker()
   return {
     pickNext(grid, zombie, hero) {
+      if (hero == null) {
+        return randomWalker.step(grid, zombie)
+      }
       const distance = manhattanDistance(zombie, hero)
       if (distance > CHASE_ACTIVATION_STEPS) {
         return randomWalker.step(grid, zombie)
       }
       randomWalker.reset()
-      if (distance === 0) return null
+      if (distance === 0) {
+        return randomWalker.step(grid, zombie)
+      }
       return chaseStepBfs(grid, zombie, hero)
     },
   }

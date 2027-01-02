@@ -23,7 +23,7 @@ export type AuthoritativeZombieView = {
 export type MapNpcEntityProps = {
   instance: NpcInstanceDto
   map: MapDto
-  heroPosition: GridPosition
+  heroPosition: GridPosition | null
   playable: boolean
   zombiesEnabled: boolean
   cellMetrics: MapCellMetrics
